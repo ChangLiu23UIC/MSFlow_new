@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSFlow</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bench: #E6ECEE; --sheet: #FAFCFC; --line: #C9D4D8; --ink: #13262D; --muted: #5A6D75;
+    --petrol: #0D5C6E; --petrol-soft: #D8E8EB; --amber: #B87A00; --amber-soft: #F6E7C3;
+    --red: #A33A2C; --red-soft: #F5DFDB;
+    --ui: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+    --paper: "Newsreader", Georgia, serif; /* serif = the paper's own words */
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 var(--ui); color: var(--ink); background: var(--bench); display: flex; flex-direction: column; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--petrol); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+  [hidden] { display: none !important; }
+
+  .bar { display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--ink); color: #EAF1F3; }
+  .mark { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
+  .bar-paper { flex: 1; min-width: 0; font-family: var(--paper); font-size: 15px; color: #B9C9CE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .link { background: none; border: 0; padding: 4px 2px; color: #B9C9CE; text-decoration: underline; text-underline-offset: 3px; }
+  .run { border: 0; border-radius: 6px; padding: 8px 16px; font-weight: 600; background: #F2C14E; color: var(--ink); min-width: 150px; }
+  .run:disabled { background: #33474F; color: #8FA3AA; }
+
+  .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 350px minmax(0, 1fr) 330px; }
+  .pane { min-height: 0; overflow: auto; }
+  .left, .chat { background: var(--sheet); }
+  .left { border-right: 1px solid var(--line); padding: 20px; }
+  .chat { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+  .pane-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 12px; }
+
+  .steps { list-style: none; margin: 0 0 22px; padding: 0; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 24px 1fr; gap: 0 10px; padding: 6px 0; color: var(--muted); }
+  .steps li::before { content: counter(s); grid-row: span 2; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line); font-size: 12px; display: grid; place-items: center; }
+  .steps small { grid-column: 2; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .steps li.running { color: var(--ink); }
+  .steps li.running::before { border-color: var(--amber); background: var(--amber-soft); animation: pulse 1s ease-in-out infinite; }
+  .steps li.done { color: var(--ink); }
+  .steps li.done::before { content: "✓"; border-color: var(--petrol); background: var(--petrol); color: #fff; }
+  .steps li.failed { color: var(--ink); }
+  .steps li.failed::before { content: "!"; border-color: var(--red); background: var(--red-soft); color: var(--red); font-weight: 600; }
+  .steps li.failed small { color: var(--red); }
+  .steps li.later::before { border-style: dashed; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 4px var(--amber-soft); } }
+
+  .fix { display: flex; gap: 8px; margin: -10px 0 20px 34px; }
+  .fix input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid #9FB0B6; border-radius: 6px; background: #fff; }
+  .small-btn { border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; background: var(--petrol); color: #fff; white-space: nowrap; }
+
+  .fact { border-top: 1px solid var(--line); padding: 14px 0; }
+  .fact h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .title { font-family: var(--paper); font-size: 17px; line-height: 1.3; font-weight: 500; }
+  .cite { color: var(--muted); margin-top: 4px; }
+  .rows { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 7px 12px; align-items: baseline; }
+  .rows .k { color: var(--muted); }
+  .rows .note { grid-column: 2; margin-top: -5px; font-size: 12.5px; color: var(--amber); }
+  .src { margin-left: 4px; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--petrol-soft); color: var(--petrol); white-space: nowrap; }
+  .src.weak { background: #E7ECEE; color: var(--muted); }
+  .flag { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--amber); background: var(--amber-soft); font-size: 13px; }
+  .legend { margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+
+  .centre { display: flex; flex-direction: column; background-image: radial-gradient(#C3CFD3 1px, transparent 1px); background-size: 18px 18px; }
+  .drop { margin: auto; width: min(460px, 86%); padding: 44px 32px; text-align: center; background: var(--sheet); border: 1.5px dashed #8FA3AA; border-radius: 10px; }
+  .drop.over { border-color: var(--petrol); background: var(--petrol-soft); }
+  .drop h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; margin-bottom: 8px; }
+  .drop p { color: var(--muted); margin-bottom: 20px; }
+  .drop .or { margin: 14px 0 0; }
+  .primary { border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 600; background: var(--petrol); color: #fff; }
+  .plain { background: none; border: 0; padding: 2px; color: var(--petrol); text-decoration: underline; text-underline-offset: 3px; }
+  .error { color: var(--red); margin-top: 14px; }
+  .reading { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px 24px 0; }
+  .notice { padding: 10px 14px; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+  .md-head { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 8px; }
+  .md { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 18px 22px; background: var(--sheet); border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; font: 15px/1.55 var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  .md.yaml { font: 13px/1.5 Consolas, "Cascadia Mono", monospace; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { white-space: nowrap; border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 4px 12px; color: var(--muted); }
+  .tabs button[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 600; border-color: #9FB0B6; }
+  .spec-note { font-size: 12.5px; color: var(--muted); margin-right: 8px; }
+
+  .chat-head { padding: 20px 20px 0; }
+  .log { flex: 1; overflow: auto; padding: 4px 20px 12px; }
+  .hint { color: var(--muted); }
+  .send { display: flex; gap: 8px; padding: 12px 20px 18px; border-top: 1px solid var(--line); }
+  .send input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: #E7ECEE; }
+  .send button { border: 0; border-radius: 6px; padding: 0 14px; font-weight: 600; background: #B4C2C7; color: #fff; }
+
+  @media (max-width: 1100px) { .panes { grid-template-columns: 1fr; } .pane { overflow: visible; } body { height: auto; } .left, .chat { border: 0; border-bottom: 1px solid var(--line); } .centre { min-height: 560px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <span class="mark">MSFlow</span>
+  <span class="bar-paper" id="barPaper">No paper loaded</span>
+  <button class="link" id="reset" hidden>Load another paper</button>
+  <button class="run" disabled title="Running a workflow is not built yet">Run workflow</button>
+</header>
+
+<main class="panes">
+
+  <aside class="pane left" aria-live="polite">
+    <h2 class="pane-title">From the paper</h2>
+    <ol class="steps" id="steps"></ol>
+    <form class="fix" id="fix" hidden>
+      <input id="fixInput" placeholder="PXD000000" aria-label="PXD accession" maxlength="9">
+      <button class="small-btn" id="fixBtn">Use this dataset</button>
+    </form>
+    <div id="facts"></div>
+  </aside>
+
+  <section class="pane centre">
+    <div class="drop" id="drop">
+      <h1>Drop a paper to reproduce it</h1>
+      <p>MSFlow reads the PDF, finds its dataset on PRIDE, and gets the search settings the authors used.</p>
+      <button class="primary" id="choose">Choose a PDF</button>
+      <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+      <p class="or"><button class="plain" id="sample">or use the sample paper</button></p>
+      <p class="error" id="dropError" hidden></p>
+    </div>
+    <div class="reading" id="reading" hidden>
+      <p class="notice">The workflow will be drawn here. Working out the analyses and drawing the workflow are not built yet, so for now this shows the spec written so far and what MinerU read.</p>
+      <div class="md-head">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tabSpec" aria-selected="false">Spec (YAML)</button>
+          <button role="tab" id="tabMd" aria-selected="true">Paper as markdown</button>
+        </div>
+        <span><span class="spec-note" id="specNote"></span> <a id="mdLink" target="_blank" hidden>Open in a new tab</a></span>
+      </div>
+      <pre class="md" id="md" tabindex="0">Reading the PDF…</pre>
+      <pre class="md yaml" id="spec" tabindex="0" hidden>The spec is written once the steps finish.</pre>
+    </div>
+  </section>
+
+  <aside class="pane chat">
+    <div class="chat-head"><h2 class="pane-title">Chat</h2></div>
+    <div class="log"><p class="hint">You can send a message once the workflow is drawn. Drawing the workflow is not built yet.</p></div>
+    <form class="send" onsubmit="return false">
+      <input placeholder="Waiting for the workflow" disabled aria-label="Message">
+      <button disabled>Send</button>
+    </form>
+  </aside>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const LATER = [['Work out the analyses', 'Not built yet'], ['Draw the workflow', 'Not built yet']];
+const WEAK = new Set(['default', 'fixed']);
+let job = null, timer = null, mdLoaded = false, specFor = '';
+
+function show(tab) {
+  const spec = tab === 'spec';
+  $('spec').hidden = !spec; $('md').hidden = spec;
+  $('tabSpec').setAttribute('aria-selected', spec); $('tabMd').setAttribute('aria-selected', !spec);
+  $('specNote').hidden = !spec;
+  if (job) { $('mdLink').href = `/api/papers/${job.id}/${spec ? 'spec' : 'markdown'}`; }
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const chips = list => (list || []).map(s => `<span class="src${WEAK.has(s) ? ' weak' : ''}">${esc(s)}</span>`).join(' ');
+
+function render(state) {
+  job = state;
+  $('steps').innerHTML =
+    state.steps.map(s => `<li class="${s.state}">${esc(s.label)}${s.detail ? `<small>${esc(s.detail)}</small>` : ''}</li>`).join('') +
+    LATER.map(([label, detail]) => `<li class="later">${esc(label)}<small>${detail}</small></li>`).join('');
+
+  const stuck = state.status === 'failed' && state.steps.some(s => s.state === 'failed' && s.key !== 'read');
+  $('fix').hidden = !stuck;
+  if (stuck && !$('fixInput').value && state.dataset) $('fixInput').value = state.dataset.accession;
+  $('fixBtn').textContent = state.dataset ? 'Try again' : 'Use this dataset';
+
+  let html = '';
+  if (state.paper) {
+    html += `<section class="fact"><p class="title">${esc(state.paper.title || 'No title found')}</p>
+      <p class="cite">${esc(state.filename)}, ${state.paper.pages} pages</p></section>`;
+    $('barPaper').textContent = state.paper.title || state.filename;
+  }
+  if (state.dataset) {
+    const sr = state.search;
+    html += `<section class="fact"><h3>Dataset</h3><div class="rows">
+      <span class="k">Accession</span><span>${esc(state.dataset.accession)} <span class="src">paper</span></span>
+      ${state.dataset.others.length ? `<span class="k">Also mentioned</span><span>${esc(state.dataset.others.join(', '))}</span>` : ''}
+      ${sr && sr.species.length ? `<span class="k">Searched as</span><span>${esc(sr.species.join(', '))} ${chips([sr.species_source])}</span>` : ''}
+      </div>${sr ? sr.species_notes.map(n => `<p class="flag">${esc(n)}</p>`).join('') : ''}</section>`;
+  }
+  if (state.search) {
+    html += `<section class="fact"><h3>Search settings</h3><div class="rows">` +
+      state.search.rows.map(r => `<span class="k">${esc(r.label)}</span><span>${esc(r.value)} ${chips(r.sources)}</span>` +
+        (r.note ? `<span class="note">${esc(r.note)}</span>` : '')).join('') +
+      `</div><p class="legend">Grey tags were not found for this dataset and are standard values.</p></section>`;
+  }
+  $('facts').innerHTML = html;
+
+  if (state.paper && !mdLoaded) {
+    mdLoaded = true;
+    const url = `/api/papers/${state.id}/markdown`;
+    fetch(url).then(r => r.text()).then(t => { $('md').textContent = t; $('mdLink').href = url; $('mdLink').hidden = false; });
+  }
+  // The spec is rewritten whenever a step finishes or is retried; reload it when it changes.
+  const stamp = state.spec ? `${state.status}/${state.spec.missing}/${state.spec.conflicts}` : '';
+  if (state.spec && state.status !== 'running' && stamp !== specFor) {
+    specFor = stamp;
+    $('specNote').textContent = `${state.spec.missing} fields missing, ${state.spec.conflicts} conflicts`;
+    $('specNote').title = `Saved to ${state.spec.path}`;
+    fetch(`/api/papers/${state.id}/spec`).then(r => r.text()).then(t => { $('spec').textContent = t; show('spec'); });
+  }
+  if (state.steps[0].state === 'failed') $('md').textContent = 'The PDF could not be read.';
+}
+
+async function poll() {
+  try {
+    const r = await fetch(`/api/papers/${job.id}`);
+    if (!r.ok) throw new Error((await r.json()).detail);
+    render(await r.json());
+  } catch (e) { $('md').textContent = e.message || 'Lost contact with the server.'; return; }
+  if (job.status === 'running') timer = setTimeout(poll, 1000);
+}
+
+async function begin(request) {
+  $('dropError').hidden = true;
+  let r;
+  try { r = await request(); } catch { r = null; }
+  if (!r || !r.ok) {
+    const detail = r ? (await r.json().catch(() => ({}))).detail : 'The MSFlow server is not answering.';
+    $('dropError').textContent = detail || 'That did not work.'; $('dropError').hidden = false; return;
+  }
+  $('drop').hidden = true; $('reading').hidden = false; $('reset').hidden = false;
+  render(await r.json()); timer = setTimeout(poll, 600);
+}
+
+const upload = file => begin(() => { const f = new FormData(); f.append('file', file); return fetch('/api/papers', { method: 'POST', body: f }); });
+
+$('tabSpec').onclick = () => show('spec');
+$('tabMd').onclick = () => show('md');
+$('choose').onclick = () => $('file').click();
+$('file').onchange = e => e.target.files[0] && upload(e.target.files[0]);
+$('sample').onclick = () => begin(() => fetch('/api/papers/sample', { method: 'POST' }));
+$('reset').onclick = () => { clearTimeout(timer); location.reload(); };
+$('fix').onsubmit = async e => {
+  e.preventDefault();
+  const r = await fetch(`/api/papers/${job.id}/accession`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accession: $('fixInput').value }) });
+  const body = await r.json();
+  if (!r.ok) { $('fixInput').setCustomValidity(body.detail); $('fixInput').reportValidity(); return; }
+  $('fixInput').value = ''; render(body); clearTimeout(timer); timer = setTimeout(poll, 600);
+};
+$('fixInput').oninput = () => $('fixInput').setCustomValidity('');
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+document.addEventListener('dragleave', () => drop.classList.remove('over'));
+document.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (!job && e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+</script>
+</body>
+</html>

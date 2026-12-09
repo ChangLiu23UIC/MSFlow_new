@@ -1,0 +1,31 @@
+# Minimal MSFlow experiment spec.
+# Everything not stated is "auto" — the agent infers it from the PDF + SDRF + data.
+# This is the smallest input a researcher needs to provide.
+
+spec_version: "0.1"
+kind: "ms-experiment"
+
+meta:
+  title: "IgM vs CS56 amygdala proteome"
+  source:
+    type: "paper"
+    pdf: "5_Papers/1 of 5.pdf"
+    repository: { provider: "PRIDE", accession: "PXD000000" }
+
+# The purpose. The only truly required human input.
+objective:
+  question: >
+    Which proteins differ between IgM- and CS56-enriched amygdala samples,
+    and what pathways do they implicate?
+
+inputs:
+  raw_data: { source: "repository" }
+  sdrf: { path: "5_Papers/1.sdrf.tsv" }
+  fasta: { source: "auto", organism: "Homo sapiens" }
+
+# Design + every method left to the agent, governed by the default policy.
+experimental_design: { source: "sdrf" }
+analysis: "auto"            # agent builds the standard raw -> figures DAG
+policy: { autonomy: "guided" }   # inherits built-in defaults (BH correction, seed, etc.)
+
+outputs: { dir: "results/igm_vs_cs56" }

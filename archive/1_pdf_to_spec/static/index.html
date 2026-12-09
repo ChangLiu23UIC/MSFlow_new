@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>YAML Workflow Generator</title>
+<style>
+  :root { --bg:#0f1117; --panel:#171a22; --line:#262b36; --fg:#e6e8ee; --mut:#8b93a5;
+          --acc:#5b8cff; --acc2:#2e3a55; --ok:#46c08a; --warn:#e0a23a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:18px; } .sub { color:var(--mut); font-size:12px; margin-top:2px; }
+  .wrap { display:grid; grid-template-columns:380px 1fr; gap:0; height:calc(100vh - 62px); }
+  .left { padding:20px 24px; border-right:1px solid var(--line); overflow:auto; }
+  .right { display:flex; flex-direction:column; min-width:0; }
+  label { display:block; font-size:12px; color:var(--mut); margin:14px 0 6px; text-transform:uppercase; letter-spacing:.04em; }
+  input[type=text], select, .drop, textarea { width:100%; background:var(--panel); color:var(--fg);
+    border:1px solid var(--line); border-radius:8px; padding:9px 11px; font-size:13px; }
+  textarea { resize:vertical; font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  .drop { cursor:pointer; border-style:dashed; color:var(--mut); text-align:center; padding:16px; }
+  .drop.has { color:var(--fg); border-style:solid; border-color:var(--acc2); }
+  .row { display:flex; gap:8px; align-items:center; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 14px;
+    font-weight:600; cursor:pointer; width:100%; margin-top:20px; font-size:14px; }
+  button:disabled { background:var(--acc2); cursor:not-allowed; }
+  .ghost { background:transparent; border:1px solid var(--line); color:var(--fg); width:auto; margin:0; padding:7px 12px; font-weight:500; }
+  .tabs { display:flex; gap:2px; padding:10px 16px 0; border-bottom:1px solid var(--line); }
+  .tab { padding:8px 14px; color:var(--mut); cursor:pointer; border-bottom:2px solid transparent; font-size:13px; }
+  .tab.active { color:var(--fg); border-bottom-color:var(--acc); }
+  pre { margin:0; padding:18px 22px; overflow:auto; flex:1; font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre; }
+  .prov { padding:14px 22px; overflow:auto; flex:1; }
+  .prov div { padding:5px 0; border-bottom:1px solid var(--line); color:var(--mut); font-size:12.5px; }
+  .prov b { color:var(--fg); }
+  .bar { display:flex; gap:8px; padding:10px 16px; border-top:1px solid var(--line); align-items:center; }
+  .status { color:var(--mut); font-size:12px; flex:1; }
+  .hint { color:var(--mut); font-size:11.5px; margin-top:6px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); }
+  input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>YAML Workflow Generator</h1>
+  <div class="sub">Paper (+SDRF) → MSFlow experiment spec, using a local llama.cpp model</div>
+</header>
+
+<div class="wrap">
+  <div class="left">
+    <label>Paper PDF</label>
+    <div class="drop" id="pdfDrop" onclick="pdfIn.click()">Click to choose a .pdf</div>
+    <input type="file" id="pdfIn" accept=".pdf" />
+
+    <label>SDRF (optional)</label>
+    <div class="drop" id="sdrfDrop" onclick="sdrfIn.click()">Click to choose a .sdrf.tsv / .tsv</div>
+    <input type="file" id="sdrfIn" accept=".tsv,.txt" />
+    <div class="hint">Best case: makes organism, groups & comparisons exact. Skip it for the options below.</div>
+
+    <label>Groups / file list (if no SDRF)</label>
+    <textarea id="groups" rows="4" placeholder="control: c1.raw, c2.raw&#10;treatment: t1.raw, t2.raw&#10;&#10;(or paste just filenames, one per line — groups are inferred)"></textarea>
+    <div class="drop" id="grpDrop" onclick="grpIn.click()" style="margin-top:6px">…or upload a groups file (.txt / .yaml / .csv)</div>
+
+    <label>What should MSFlow do? (de-novo intent)</label>
+    <textarea id="intent" rows="2" placeholder="Compare KO against WT and find enriched pathways"></textarea>
+    <div class="hint">Your own data, no paper. Stating the objective here beats any model guessing it.</div>
+
+    <label>Raw file names (names only — nothing is uploaded)</label>
+    <textarea id="filenames" rows="4" placeholder="WT_rep1.raw&#10;WT_rep2.raw&#10;KO_rep1.raw&#10;KO_rep2.raw"></textarea>
+    <input type="file" id="grpIn" accept=".txt,.yaml,.yml,.csv,.tsv" />
+    <div class="hint">Use when you have no SDRF: assign files to control/treatment so DEG can run.</div>
+
+    <label>DOI (optional)</label>
+    <input type="text" id="doi" placeholder="10.1016/j.celrep.2024.114112" />
+    <div class="hint">Used for a clean title via Crossref; auto-detected from the PDF if blank.</div>
+
+    <label>llama.cpp server</label>
+    <div class="row">
+      <input type="text" id="base" value="http://localhost:8080/v1" />
+      <button class="ghost" onclick="loadModels()">↻</button>
+    </div>
+
+    <label>Model</label>
+    <select id="model"><option value="">— refresh to load —</option></select>
+    <div class="hint" id="modelHint">The model fills only objective + claims; the rest is deterministic.</div>
+
+    <button id="go" onclick="generate()">Generate YAML</button>
+
+    <label>Structured spec template</label>
+    <div class="row">
+      <select id="tpl"><option value="">— template / profile —</option></select>
+      <button class="ghost" onclick="viewTpl()">View</button>
+    </div>
+    <div class="hint">The schema your YAML follows, plus the analysis-policy profiles.</div>
+  </div>
+
+  <div class="right">
+    <div class="tabs">
+      <div class="tab active" data-tab="yaml" onclick="tab('yaml')">spec.yaml</div>
+      <div class="tab" data-tab="prov" onclick="tab('prov')">provenance</div>
+    </div>
+    <pre id="yaml">Upload a paper (and ideally its SDRF), pick a model, then Generate.</pre>
+    <div class="prov" id="prov" style="display:none"></div>
+    <div class="bar">
+      <span class="status" id="status">ready</span>
+      <button class="ghost" id="copyBtn" onclick="copyYaml()" disabled>Copy</button>
+      <button class="ghost" id="dlBtn" onclick="download()" disabled>Download .yaml</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let lastFile = null;
+
+pdfIn.onchange = () => mark('pdfDrop', pdfIn);
+sdrfIn.onchange = () => mark('sdrfDrop', sdrfIn);
+grpIn.onchange = () => mark('grpDrop', grpIn);
+function mark(dropId, input){ const d=$(dropId); if(input.files[0]){ d.textContent=input.files[0].name; d.classList.add('has'); } }
+
+function tab(t){
+  document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('active', e.dataset.tab===t));
+  $('yaml').style.display = t==='yaml' ? 'block':'none';
+  $('prov').style.display = t==='prov' ? 'block':'none';
+}
+
+async function loadModels(){
+  $('modelHint').textContent = 'loading models…';
+  try {
+    const r = await fetch('/api/models?base=' + encodeURIComponent($('base').value));
+    const d = await r.json();
+    const sel = $('model'); sel.innerHTML = '';
+    if(!d.models.length){ sel.innerHTML='<option value="">(none — is llama-server running?)</option>';
+      $('modelHint').innerHTML='<span class="warn">No models found at that URL.</span>'; return; }
+    d.models.forEach(m => { const o=document.createElement('option'); o.value=o.textContent=m; sel.appendChild(o); });
+    $('modelHint').innerHTML='<span class="ok">'+d.models.length+' model(s) loaded.</span>';
+  } catch(e){ $('modelHint').innerHTML='<span class="warn">Could not reach the server.</span>'; }
+}
+
+async function generate(){
+  if(!pdfIn.files[0] && !sdrfIn.files[0] && !$('groups').value.trim() && !grpIn.files[0]
+     && !$('filenames').value.trim()){
+    alert('Provide a PDF, an SDRF, a group/file list, or raw filenames.'); return; }
+  const fd = new FormData();
+  if(pdfIn.files[0]) fd.append('pdf', pdfIn.files[0]);
+  if(sdrfIn.files[0]) fd.append('sdrf', sdrfIn.files[0]);
+  if(grpIn.files[0]) fd.append('groups_file', grpIn.files[0]);
+  fd.append('groups', $('groups').value);
+  fd.append('intent', $('intent').value);
+  fd.append('filenames', $('filenames').value);
+  fd.append('doi', $('doi').value);
+  fd.append('model', $('model').value);
+  fd.append('llm_base', $('base').value);
+
+  $('go').disabled=true; $('status').textContent='generating… (model calls can take a moment)';
+  try {
+    const r = await fetch('/api/generate', { method:'POST', body:fd });
+    if(!r.ok){ const t=await r.text(); throw new Error(t); }
+    const d = await r.json();
+    $('yaml').textContent = d.yaml;
+    $('prov').innerHTML = d.provenance.map(p=>{
+      const i=p.indexOf(':'); return '<div><b>'+p.slice(0,i)+'</b>'+p.slice(i)+'</div>'; }).join('');
+    lastFile = d.filename;
+    $('status').innerHTML = '<span class="ok">done → '+d.filename+'</span>';
+    $('copyBtn').disabled = $('dlBtn').disabled = false;
+    tab('yaml');
+  } catch(e){ $('status').innerHTML = '<span class="warn">error: '+e.message.slice(0,200)+'</span>'; }
+  $('go').disabled=false;
+}
+
+function copyYaml(){ navigator.clipboard.writeText($('yaml').textContent); $('status').textContent='copied to clipboard'; }
+function download(){ if(lastFile) window.location='/api/download/'+lastFile; }
+
+async function loadTemplates(){
+  try { const d = await (await fetch('/api/templates')).json();
+    const s=$('tpl'); d.templates.forEach(t=>{ const o=document.createElement('option'); o.value=o.textContent=t; s.appendChild(o); });
+  } catch(e){}
+}
+function viewTpl(){ const n=$('tpl').value; if(n) window.open('/api/template/'+n,'_blank'); }
+
+loadModels(); loadTemplates();
+</script>
+</body>
+</html>

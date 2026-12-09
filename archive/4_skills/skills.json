@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "skills": [
+    "add-reverse-decoys",
+    "download-fasta",
+    "mzml-database-search",
+    "proteomics-analysis",
+    "proteomics-plotting",
+    "raw-to-mzml"
+  ]
+}

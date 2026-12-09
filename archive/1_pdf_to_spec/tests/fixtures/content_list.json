@@ -1,0 +1,13 @@
+[
+  {"type": "text", "text": "Cell Reports", "text_level": 2, "page_idx": 0},
+  {"type": "text", "text": "Focal clusters of peri-synaptic matrix contribute to activity-dependent plasticity and memory in mice", "text_level": 1, "page_idx": 0},
+  {"type": "text", "text": "Graphical abstract", "page_idx": 0},
+  {"type": "image", "img_path": "images/abc.jpg", "page_idx": 0},
+  {"type": "header", "text": "Article", "page_idx": 1},
+  {"type": "page_number", "text": "2", "page_idx": 1},
+  {"type": "text", "text": "STAR Methods", "text_level": 2, "page_idx": 1},
+  {"type": "text", "text": "Samples were labelled with TMT10plex reagent and analysed on a Q Exactive HF.", "page_idx": 1},
+  {"type": "text", "text": "Results", "text_level": 2, "page_idx": 2},
+  {"type": "text", "text": "We identified 4,213 proteins across all runs.", "page_idx": 2},
+  {"type": "footer", "text": "Cell Reports 43, 114112", "page_idx": 2}
+]

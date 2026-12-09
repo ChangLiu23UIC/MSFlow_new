@@ -1,0 +1,26 @@
+[project]
+name = "msflow-spec"
+version = "0.1.0"
+description = "MSFlow experiment spec engine: paper or manifest -> v0.2 spec YAML"
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml>=6.0",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+# MinerU (and the torch stack under it) is needed ONLY by the reproduce path.
+# A de-novo consumer must not pay for a PDF engine it will never call.
+# [pipeline] is the CPU layout/OCR backend. NOT [core] or [vlm], which add the
+# vision-language stack and gradio on top.
+# Pinned below 4: 4.0.0a6 is a pre-release whose extras differ (no [pipeline]),
+# and the content_list layout this code reads was verified against 3.4.2.
+pdf = ["mineru[pipeline]>=3.4,<4"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["msflow_spec"]
+py-modules = ["spec_gen", "llm", "sdrf"]

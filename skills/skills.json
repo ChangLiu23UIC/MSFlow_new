@@ -1,0 +1,30 @@
+{
+  "version": "0.0.1",
+  "skills": [
+    "add-reverse-decoys",
+    "download-fasta",
+    "mzml-database-search",
+    "raw-to-mzml",
+    "proteomics-common",
+    "zero-filling",
+    "log2-transform",
+    "correlation-analysis",
+    "deg-analysis",
+    "statistical-testing",
+    "pathway-enrichment",
+    "barplot-protein-identification",
+    "correlation-heatmap",
+    "deg-volcano-plot",
+    "deg-heatmap",
+    "venn-diagram",
+    "umap-visualization",
+    "id-count-summary",
+    "contaminant-filter",
+    "targeted-protein-quant",
+    "sequence-coverage",
+    "ms2-spectrum-viewer",
+    "variant-peptide-search",
+    "shared-unique-proteins",
+    "stringdb-enrichment"
+  ]
+}

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSFlow mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bench: #E6ECEE;      /* page */
+    --sheet: #FAFCFC;      /* panels */
+    --line: #C9D4D8;
+    --ink: #13262D;
+    --muted: #5A6D75;
+    --petrol: #0D5C6E;     /* MSFlow's own colour: actions, done-by-us */
+    --petrol-soft: #D8E8EB;
+    --amber: #B87A00;      /* needs a look / running */
+    --amber-soft: #F6E7C3;
+    --green: #2A7F52;
+    --plum: #7A3E8E;       /* added by the user in chat */
+    --plum-soft: #EEE1F2;
+    --ui: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+    --paper: "Newsreader", Georgia, serif; /* serif = the paper's own words */
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 var(--ui); color: var(--ink); background: var(--bench); display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--petrol); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+
+  /* top bar */
+  .bar { display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--ink); color: #EAF1F3; }
+  .mark { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
+  .bar-paper { flex: 1; min-width: 0; font-family: var(--paper); font-size: 15px; color: #B9C9CE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-note { font-size: 12px; color: #8FA3AA; }
+  .link { background: none; border: 0; padding: 4px 2px; color: #B9C9CE; text-decoration: underline; text-underline-offset: 3px; }
+  .run { border: 0; border-radius: 6px; padding: 8px 16px; font-weight: 600; background: #F2C14E; color: var(--ink); min-width: 150px; }
+  .run:disabled { background: #33474F; color: #8FA3AA; }
+
+  /* three panes */
+  .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr) 350px; }
+  .pane { min-height: 0; overflow: auto; }
+  .left, .chat { background: var(--sheet); }
+  .left { border-right: 1px solid var(--line); padding: 20px; }
+  .chat { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+  .pane-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 12px; }
+
+  /* reading steps */
+  .steps { list-style: none; margin: 0 0 22px; padding: 0; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 6px 0; color: var(--muted); }
+  .steps li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line); font-size: 12px; display: grid; place-items: center; }
+  .steps li.now { color: var(--ink); }
+  .steps li.now::before { border-color: var(--amber); background: var(--amber-soft); animation: pulse 1s ease-in-out infinite; }
+  .steps li.done { color: var(--ink); }
+  .steps li.done::before { content: "✓"; border-color: var(--petrol); background: var(--petrol); color: #fff; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 4px var(--amber-soft); } }
+
+  /* facts */
+  .fact { border-top: 1px solid var(--line); padding: 14px 0; }
+  .fact[hidden] { display: none; }
+  .fact h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .title { font-family: var(--paper); font-size: 17px; line-height: 1.3; font-weight: 500; }
+  .cite { font-family: var(--paper); color: var(--muted); margin-top: 4px; }
+  dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 10px; align-items: baseline; }
+  dt { color: var(--muted); white-space: nowrap; }
+  dd { margin: 0; }
+  .src { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--petrol-soft); color: var(--petrol); white-space: nowrap; }
+  .src.default { background: #E7ECEE; color: var(--muted); }
+  .flag { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--amber); background: var(--amber-soft); font-size: 13px; }
+  .analyses { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .analyses b { font-weight: 600; }
+  .analyses q { display: block; font-family: var(--paper); color: var(--muted); quotes: none; }
+  .legend { margin-top: 16px; font-size: 12.5px; color: var(--muted); }
+  .legend span { font-family: var(--paper); font-size: 14px; }
+
+  /* centre */
+  .centre { display: flex; flex-direction: column; background-image: radial-gradient(#C3CFD3 1px, transparent 1px); background-size: 18px 18px; }
+  .drop { margin: auto; width: min(460px, 86%); padding: 44px 32px; text-align: center; background: var(--sheet); border: 1.5px dashed #8FA3AA; border-radius: 10px; }
+  .drop.over { border-color: var(--petrol); background: var(--petrol-soft); }
+  .drop h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; margin-bottom: 8px; }
+  .drop p { color: var(--muted); margin-bottom: 20px; }
+  .primary { border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 600; background: var(--petrol); color: #fff; }
+  .waiting { margin: auto; color: var(--muted); font-size: 15px; }
+  .canvas-wrap { flex: 1; min-height: 0; overflow: auto; padding: 8px 0 0; }
+  .canvas { position: relative; width: 732px; height: 510px; margin: 0 auto; }
+  .canvas svg { position: absolute; inset: 0; }
+  .edge { fill: none; stroke: #7E939A; stroke-width: 1.5; }
+  .edge.mine { stroke: var(--plum); stroke-dasharray: 5 4; }
+  .node { position: absolute; width: 156px; height: 62px; padding: 8px 10px 8px 14px; background: var(--sheet); border: 1px solid #9FB0B6; border-radius: 6px; overflow: hidden; animation: appear .35s ease-out both; }
+  .node::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: #B4C2C7; }
+  .node b { display: block; font-weight: 600; font-size: 13.5px; line-height: 1.2; }
+  .node small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node em { position: absolute; right: 8px; bottom: 5px; font-style: normal; font-size: 11.5px; color: var(--muted); }
+  .node.run { border-color: var(--amber); } .node.run::before { background: var(--amber); } .node.run em { color: var(--amber); }
+  .node.done::before { background: var(--green); } .node.done em { color: var(--green); }
+  .node.skip { border-style: dashed; background: transparent; } .node.skip em { color: var(--amber); }
+  .node.mine { border-color: var(--plum); } .node.mine::before { background: var(--plum); }
+  @keyframes appear { from { opacity: 0; transform: translateY(-6px); } }
+
+  /* results */
+  .results { border-top: 1px solid var(--line); background: var(--sheet); padding: 14px 20px 16px; }
+  .results[hidden] { display: none; }
+  .results-grid { display: grid; grid-template-columns: minmax(240px, 1fr) auto; gap: 24px; align-items: start; }
+  .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .checks li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: baseline; }
+  .checks q { font-family: var(--paper); font-size: 15px; quotes: none; }
+  .checks .ours { font-variant-numeric: tabular-nums; }
+  .ok { color: var(--green); font-weight: 600; } .near { color: var(--amber); font-weight: 600; }
+  .thumbs { display: flex; gap: 12px; }
+  .thumb { width: 118px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 6px 5px; font-size: 12px; text-align: center; }
+  .thumb.mine { border-color: var(--plum); }
+  .thumb svg { display: block; width: 100%; height: 70px; }
+  .sample { margin-top: 10px; font-size: 12px; color: var(--muted); }
+
+  /* chat */
+  .chat-head { padding: 20px 20px 0; }
+  .log { flex: 1; overflow: auto; padding: 4px 20px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 92%; padding: 9px 12px; border-radius: 10px; background: #EDF2F3; }
+  .msg.me { align-self: flex-end; background: var(--plum-soft); }
+  .hint { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; }
+  .chips button { border: 1px solid var(--line); background: var(--sheet); border-radius: 14px; padding: 4px 11px; font-size: 13px; }
+  .chips[hidden] { display: none; }
+  .send { display: flex; gap: 8px; padding: 12px 20px 18px; border-top: 1px solid var(--line); }
+  .send input { flex: 1; min-width: 0; font: inherit; padding: 9px 11px; border: 1px solid #9FB0B6; border-radius: 6px; background: #fff; color: var(--ink); }
+  .send input:disabled { background: #E7ECEE; border-color: var(--line); }
+  .send button { border: 0; border-radius: 6px; padding: 0 14px; font-weight: 600; background: var(--petrol); color: #fff; }
+  .send button:disabled { background: #B4C2C7; }
+
+  @media (max-width: 1100px) { .panes { grid-template-columns: 1fr; } .pane { overflow: visible; } body { height: auto; } .left, .chat { border: 0; border-bottom: 1px solid var(--line); } .centre { min-height: 560px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <span class="mark">MSFlow</span>
+  <span class="bar-paper" id="barPaper">No paper loaded</span>
+  <span class="bar-note">Mockup, nothing runs</span>
+  <button class="link" id="reset" hidden>Start over</button>
+  <button class="run" id="run" disabled>Run workflow</button>
+</header>
+
+<main class="panes">
+
+  <aside class="pane left" aria-live="polite">
+    <h2 class="pane-title">From the paper</h2>
+    <ol class="steps" id="steps">
+      <li>Read the PDF</li>
+      <li>Find the dataset</li>
+      <li>Get the search settings</li>
+      <li>Work out the analyses</li>
+      <li>Draw the workflow</li>
+    </ol>
+
+    <section class="fact" id="f1" hidden>
+      <p class="title">Proteomics Studies Suggest That Nitric Oxide Donor Furoxans Inhibit In Vitro Vascular Smooth Muscle Cell Proliferation by Nitric Oxide-Independent Mechanisms</p>
+      <p class="cite">Molecules 2023, 28, 5724</p>
+    </section>
+
+    <section class="fact" id="f2" hidden>
+      <h3>Dataset</h3>
+      <dl>
+        <dt>Accession</dt><dd>PXD043814</dd><span class="src">paper</span>
+        <dt>Searched as</dt><dd>Homo sapiens</dd><span class="src">PRIDE</span>
+      </dl>
+      <p class="flag">The SDRF says Rattus norvegicus. Using human, because the search was run against the human proteome.</p>
+    </section>
+
+    <section class="fact" id="f3" hidden>
+      <h3>Search settings</h3>
+      <dl>
+        <dt>Paper's engine</dt><dd>MaxQuant 1.3.0.5</dd><span class="src">paper</span>
+        <dt>Quantification</dt><dd>SILAC, label swap</dd><span class="src">paper</span>
+        <dt>Enzyme</dt><dd>Trypsin/P</dd><span class="src">PRIDE</span>
+        <dt>Missed cleav.</dt><dd>2</dd><span class="src">PRIDE</span>
+        <dt>Precursor</dt><dd>7 ppm</dd><span class="src">PRIDE</span>
+        <dt>Fragment</dt><dd>0.5 Da</dd><span class="src">PRIDE</span>
+        <dt>Fixed</dt><dd>Carbamidomethyl (C)</dd><span class="src">PRIDE</span>
+        <dt>Variable</dt><dd>Oxidation (M), Acetyl (N-term)</dd><span class="src">PRIDE</span>
+        <dt>FDR</dt><dd>1%</dd><span class="src default">default</span>
+      </dl>
+    </section>
+
+    <section class="fact" id="f4" hidden>
+      <h3>Analyses the paper ran</h3>
+      <ul class="analyses">
+        <li><b>Differential analysis</b>, furoxan 12 vs control
+          <q>significance B ≤ 0.05, Benjamini-Hochberg; fold change ≥ 1.2</q></li>
+        <li><b>Venn diagram</b>, direct vs reverse experiment
+          <q>Figure 5</q></li>
+        <li><b>Interaction network</b>
+          <q>Figure 6, MetaCore shortest paths</q></li>
+      </ul>
+      <p class="legend"><span>Serif text</span> is quoted from the paper. Everything else is MSFlow's reading of it.</p>
+    </section>
+  </aside>
+
+  <section class="pane centre" id="centre">
+    <div class="drop" id="drop">
+      <h1>Drop a paper to reproduce it</h1>
+      <p>MSFlow reads the PDF, finds its dataset, and draws the workflow the authors ran. You run it, then ask for more.</p>
+      <button class="primary" id="sample">Use the sample paper</button>
+    </div>
+    <p class="waiting" id="waiting" hidden>The workflow appears here once the paper is read.</p>
+    <div class="canvas-wrap" id="canvasWrap" hidden>
+      <div class="canvas" id="canvas"><svg id="edges" viewBox="0 0 732 510" aria-hidden="true"></svg></div>
+    </div>
+    <div class="results" id="results" hidden>
+      <div class="results-grid">
+        <div>
+          <h2 class="pane-title">Checked against the paper</h2>
+          <ul class="checks">
+            <li><q>838 proteins quantified</q><span class="ours">812</span><span class="near">Close</span></li>
+            <li><q>11 proteins changed in both experiments</q><span class="ours">10</span><span class="near">Close</span></li>
+            <li><q>SUMO1 down, BANF1 up</q><span class="ours">Same direction</span><span class="ok">Matches</span></li>
+          </ul>
+          <p class="sample">Sample numbers for the mockup.</p>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="pane chat">
+    <div class="chat-head"><h2 class="pane-title">Chat</h2></div>
+    <div class="log" id="log" aria-live="polite">
+      <p class="hint" id="hint">You can send a message once the workflow is drawn. Until then MSFlow is working from the paper alone.</p>
+    </div>
+    <div class="chips" id="chips" hidden>
+      <button>Add a volcano plot</button>
+      <button>Use a 1.5 fold-change cutoff</button>
+    </div>
+    <form class="send" id="send">
+      <input id="input" placeholder="Waiting for the workflow" disabled aria-label="Message">
+      <button id="sendBtn" disabled>Send</button>
+    </form>
+  </aside>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const W = 156, H = 62, X = c => 24 + c * 176, Y = r => 24 + r * 98;
+
+const NODES = [
+  { id: 'raw',    c: 0, r: 0, t: 'Download raw files', s: 'PRIDE, PXD043814' },
+  { id: 'fasta',  c: 2, r: 0, t: 'Download FASTA',     s: 'Human, UniProt' },
+  { id: 'mzml',   c: 0, r: 1, t: 'Convert to mzML',    s: 'Thermo raw',            from: ['raw'] },
+  { id: 'decoy',  c: 2, r: 1, t: 'Add decoys',         s: 'Reversed sequences',    from: ['fasta'] },
+  { id: 'search', c: 1, r: 2, t: 'Database search',    s: 'Trypsin/P, 7 ppm, SILAC', from: ['mzml', 'decoy'] },
+  { id: 'deg',    c: 1, r: 3, t: 'Differential analysis', s: 'Sig. B, FC ≥ 1.2', from: ['search'] },
+  { id: 'venn',   c: 0, r: 4, t: 'Venn diagram',       s: 'Figure 5',              from: ['deg'] },
+  { id: 'table',  c: 1, r: 4, t: 'H/L ratio table',    s: 'Figure 5',              from: ['deg'] },
+  { id: 'net',    c: 2, r: 4, t: 'Interaction network', s: 'Figure 6',             from: ['deg'], skip: true },
+];
+const VOLCANO = { id: 'volcano', c: 3, r: 4, t: 'Volcano plot', s: 'Added in chat', from: ['deg'], mine: true };
+
+const THUMBS = {
+  venn: ['Venn diagram', '<circle cx="42" cy="35" r="24" fill="#0D5C6E" opacity=".35"/><circle cx="68" cy="35" r="24" fill="#B87A00" opacity=".35"/><text x="27" y="39" font-size="10">34</text><text x="50" y="39" font-size="10">11</text><text x="74" y="39" font-size="10">23</text>'],
+  table: ['H/L ratio table', [0,1,2,3,4].map(i => `<rect x="8" y="${8+i*12}" width="${i?52:94}" height="7" fill="${i?'#C9D4D8':'#5A6D75'}"/>${i?`<rect x="68" y="${8+i*12}" width="34" height="7" fill="#C9D4D8"/>`:''}`).join('')],
+  volcano: ['Volcano plot', '<path d="M8 62H104M56 6V62" stroke="#C9D4D8"/>' + Array.from({length: 46}, (_, i) => { const x = 56 + Math.sin(i * 2.4) * (6 + i * .9), y = 58 - Math.abs(Math.sin(i * 2.4)) * i * 1.05; const far = Math.abs(x - 56) > 24 && y < 34; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" fill="${far ? '#7A3E8E' : '#8FA3AA'}"/>`; }).join('')],
+};
+
+let timers = [], els = {}, ran = false, hasVolcano = false, busy = false;
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+function drawNode(n, delay = 0) {
+  const d = document.createElement('div');
+  d.className = 'node' + (n.skip ? ' skip' : '') + (n.mine ? ' mine' : '');
+  d.style.cssText = `left:${X(n.c)}px;top:${Y(n.r)}px;animation-delay:${delay}ms`;
+  d.innerHTML = `<b>${n.t}</b><small>${n.s}</small><em>${n.skip ? 'No skill yet' : n.mine ? 'Not run yet' : ''}</em>`;
+  $('canvas').appendChild(d); els[n.id] = d;
+  (n.from || []).forEach(f => {
+    const a = [...NODES, VOLCANO].find(m => m.id === f);
+    const x1 = X(a.c) + W / 2, y1 = Y(a.r) + H, x2 = X(n.c) + W / 2, y2 = Y(n.r), m = (y1 + y2) / 2;
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', `M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}`);
+    p.setAttribute('class', 'edge' + (n.mine ? ' mine' : ''));
+    $('edges').appendChild(p);
+  });
+}
+function status(id, cls, text) { const e = els[id]; e.classList.remove('run', 'done'); if (cls) e.classList.add(cls); e.querySelector('em').textContent = text; }
+function thumb(id) { const [name, svg] = THUMBS[id]; $('thumbs').insertAdjacentHTML('beforeend', `<figure class="thumb${id === 'volcano' ? ' mine' : ''}" style="margin:0"><svg viewBox="0 0 112 70">${svg}</svg>${name}</figure>`); }
+function say(text, me) { const p = document.createElement('p'); p.className = 'msg' + (me ? ' me' : ''); p.textContent = text; $('log').appendChild(p); $('log').scrollTop = 1e6; }
+function setRun(label, on) { $('run').textContent = label; $('run').disabled = !on; }
+
+function start() {
+  $('drop').hidden = true; $('waiting').hidden = false; $('reset').hidden = false;
+  $('barPaper').textContent = 'test_1.pdf';
+  const li = [...$('steps').children];
+  const done = ['Read 30 pages', 'Found PXD043814 on PRIDE', 'Got 9 search settings', 'Found 3 analyses in Results 2.4', 'Drew 9 steps'];
+  li.forEach((el, i) => {
+    later(() => el.classList.add('now'), i * 1100);
+    later(() => {
+      el.classList.replace('now', 'done'); el.textContent = done[i];
+      if (i < 4) $('f' + (i + 1)).hidden = false;
+      if (i === 0) $('barPaper').textContent = 'Furoxans and vascular smooth muscle cell proliferation, Molecules 2023';
+      if (i === 4) ready();
+    }, i * 1100 + 1000);
+  });
+  later(() => { $('waiting').hidden = true; $('canvasWrap').hidden = false; NODES.forEach((n, k) => drawNode(n, k * 70)); }, 4 * 1100 + 150);
+}
+
+function ready() {
+  $('hint').remove();
+  say('The workflow is drawn. It covers two of the paper\'s three analyses. The interaction network in Figure 6 has no skill yet, so that step is skipped. Run it, or tell me what to change first.');
+  $('input').disabled = false; $('sendBtn').disabled = false; $('input').placeholder = 'Ask for a change or another analysis';
+  $('chips').hidden = false; setRun('Run workflow', true);
+}
+
+function run() {
+  if (busy) return; busy = true;
+  const todo = (ran ? [] : NODES.filter(n => !n.skip)).concat(hasVolcano && !els.volcano.classList.contains('done') ? [VOLCANO] : []);
+  todo.forEach((n, i) => {
+    later(() => { status(n.id, 'run', 'Running'); setRun(`Running ${i + 1} of ${todo.length}`, false); }, i * 750);
+    later(() => { status(n.id, 'done', 'Done'); if (THUMBS[n.id]) { $('results').hidden = false; thumb(n.id); } }, i * 750 + 650);
+  });
+  later(() => {
+    busy = false;
+    if (!ran) say('Reproduced. Two of three checks are close to the paper and one matches. The figures are under the workflow.');
+    else say('The volcano plot is ready, next to the reproduced figures.');
+    ran = true; setRun('Nothing new to run', false);
+  }, todo.length * 750 + 100);
+}
+
+function send(text) {
+  if (!text.trim()) return;
+  say(text, true); $('input').value = '';
+  later(() => {
+    if (/volcano/i.test(text) && !hasVolcano) {
+      hasVolcano = true; drawNode(VOLCANO); $('canvasWrap').scrollTop = 1e6;
+      say('Added a volcano plot after Differential analysis. The paper has no volcano plot, so this one is yours and not part of the reproduction. Only the new step needs to run.');
+      if (!busy) setRun(ran ? 'Run 1 new step' : 'Run workflow', true);
+    } else say('This mockup only has the volcano plot example wired up. In the real app this would change the workflow.');
+  }, 600);
+}
+
+function reset() {
+  timers.forEach(clearTimeout); location.reload();
+}
+
+$('sample').onclick = start;
+$('run').onclick = run;
+$('reset').onclick = reset;
+$('send').onsubmit = e => { e.preventDefault(); send($('input').value); };
+$('chips').onclick = e => { if (e.target.tagName === 'BUTTON') send(e.target.textContent); };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); start(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+"""One uploaded paper = one job that walks the steps and records what each one found.
+
+Jobs live in memory: a restart forgets them, but the slow parts (MinerU, Paper_model)
+are cached on disk by their own keys, so re-uploading the same PDF is fast.
+"""
+
+from __future__ import annotations
+
+import copy
+import threading
+import uuid
+from pathlib import Path
+from typing import Callable
+
+from . import config, paper, pdf, search_params, spec
+
+STEPS = [("read", "Read the PDF"), ("dataset", "Find the dataset"), ("search", "Get the search settings")]
+
+
+class Job:
+    def __init__(self, filename: str, pdf_path: Path):
+        self.id = uuid.uuid4().hex[:12]
+        self.pdf_path = pdf_path
+        self.markdown = ""
+        self.title: str | None = None
+        self.spec_yaml = ""
+        self._lock = threading.Lock()
+        self._state = {
+            "id": self.id, "filename": filename, "status": "running",
+            "steps": [{"key": k, "label": label, "state": "pending", "detail": ""} for k, label in STEPS],
+            "paper": None, "dataset": None, "search": None, "spec": None,
+        }
+
+    def write_spec(self, accession: str | None, record: dict | None) -> None:
+        """The paper spec as far as the steps got, kept on the job and saved to disk."""
+        built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record)
+        self.spec_yaml = spec.to_yaml(built)
+        folder = config.data_dir() / "specs"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{self.pdf_path.stem}.yaml"
+        path.write_text(self.spec_yaml, encoding="utf-8")
+        self.update(spec={"path": str(path), "missing": len(built["missing"]),
+                          "conflicts": len(built["conflicts"])})
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return copy.deepcopy(self._state)
+
+    def update(self, **fields) -> None:
+        with self._lock:
+            self._state.update(fields)
+
+    def step(self, key: str, state: str, detail: str = "") -> None:
+        with self._lock:
+            for s in self._state["steps"]:
+                if s["key"] == key:
+                    s["state"], s["detail"] = state, detail
+
+
+class Runner:
+    """The steps themselves. `read_pdf` and `fetch` are parameters so tests can run
+    without MinerU or the Paper_model service."""
+
+    def __init__(self, read_pdf: Callable | None = None, fetch: Callable | None = None):
+        self.read_pdf = read_pdf or (lambda path: pdf.parse_pdf(path, cache_dir=config.data_dir() / "pdf_cache"))
+        self.fetch = fetch or search_params.fetch
+        self.jobs: dict[str, Job] = {}
+
+    def start(self, filename: str, pdf_path: Path) -> Job:
+        job = Job(filename, pdf_path)
+        self.jobs[job.id] = job
+        threading.Thread(target=self.run, args=(job,), daemon=True).start()
+        return job
+
+    def restart_from_accession(self, job: Job, accession: str) -> None:
+        """The person named the dataset (none found, the wrong one picked, or a retry)."""
+        job.update(status="running", search=None)
+        threading.Thread(target=self._search, args=(job, accession, []), daemon=True).start()
+
+    def run(self, job: Job) -> None:
+        job.step("read", "running", "Reading with MinerU. A few minutes for a new paper, instant after that.")
+        try:
+            doc = self.read_pdf(job.pdf_path)
+        except Exception as e:  # MinerU missing, crashed, or not a PDF
+            job.step("read", "failed", str(e))
+            job.update(status="failed")
+            return
+        job.markdown = doc.markdown or doc.text
+        job.title = doc.title
+        job.update(paper={"title": doc.title, "pages": doc.pages})
+        job.step("read", "done", f"Read {doc.pages} pages")
+
+        accessions = paper.find_accessions(job.markdown + "\n" + doc.text)
+        if not accessions:
+            job.step("dataset", "failed", "No PXD accession in the paper. Type one to continue.")
+            job.write_spec(None, None)
+            job.update(status="failed")
+            return
+        self._search(job, accessions[0], accessions[1:])
+
+    def _search(self, job: Job, accession: str, others: list[str]) -> None:
+        job.update(dataset={"accession": accession, "others": others})
+        job.step("dataset", "done", f"Found {accession}" + (f" (also mentions {', '.join(others)})" if others else ""))
+        job.step("search", "running", f"Asking Paper_model about {accession}")
+        try:
+            record = self.fetch(accession)
+            summary = search_params.summarize(record)
+        except Exception as e:
+            job.step("search", "failed", str(e))
+            job.write_spec(accession, None)
+            job.update(status="failed")
+            return
+        job.step("search", "done", f"Got {len(summary['rows'])} search settings")
+        job.write_spec(accession, record)
+        job.update(search=summary, status="done")

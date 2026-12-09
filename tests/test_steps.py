@@ -1,0 +1,230 @@
+"""Steps 2 and 3, and the job that strings the steps together. No MinerU, no network."""
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from msflow import paper, search_params
+from msflow.app import create_app
+from msflow.jobs import Runner
+from msflow.pdf import Block, Document
+
+RECORD = json.loads((Path(__file__).parent / "paper_model_PXD043814.json").read_text(encoding="utf-8"))
+PDF = b"%PDF-1.4 fake"
+
+
+def doc(text: str) -> Document:
+    return Document(blocks=[Block("text", "A Paper Title", 1, 0), Block("text", text, None, 2)], markdown=f"# A Paper Title\n\n{text}")
+
+
+def finished(client, job_id):
+    for _ in range(200):
+        state = client.get(f"/api/papers/{job_id}").json()
+        if state["status"] != "running":
+            return state
+        time.sleep(0.01)
+    raise AssertionError("job never finished")
+
+
+def step(state, key):
+    return next(s for s in state["steps"] if s["key"] == key)
+
+
+# --- step 2 -----------------------------------------------------------------
+
+def test_most_mentioned_accession_comes_first():
+    text = "We reused PXD000001. Our data: PXD043814. Data availability: PXD043814."
+    assert paper.find_accessions(text) == ["PXD043814", "PXD000001"]
+
+
+def test_accession_split_by_a_space_is_still_found():
+    assert paper.find_accessions("identifier PXD 043814.") == ["PXD043814"]
+
+
+def test_no_accession():
+    assert paper.find_accessions("data are available on request") == []
+
+
+# --- step 3 -----------------------------------------------------------------
+
+def test_summary_keeps_values_and_their_sources():
+    rows = {r["label"]: r for r in search_params.summarize(RECORD)["rows"]}
+    assert rows["Enzyme"]["value"] == "Trypsin/P"
+    assert rows["Precursor tolerance"]["value"] == "7 ppm"
+    assert rows["Fragment tolerance"]["value"] == "0.5 Da"
+    assert rows["Fixed modifications"]["value"] == "Carbamidomethyl (C)"
+    assert rows["Variable modifications"]["value"] == "Oxidation (M), Acetyl (Protein N-term)"
+    assert rows["Label"]["value"] == "SILAC, 2-plex"
+    assert rows["FDR"]["value"] == "1%"
+    assert rows["Enzyme"]["sources"] == ["PRIDE protocol"]
+
+
+def test_defaults_are_labelled_as_defaults():
+    rows = {r["label"]: r for r in search_params.summarize(RECORD)["rows"]}
+    assert rows["Shortest peptide"]["sources"] == ["PRIDE protocol"]
+    assert rows["Longest peptide"]["sources"] == ["default"]
+    assert rows["Max variable mods"]["sources"] == ["default"]
+    assert rows["FDR"]["sources"] == ["fixed"]
+
+
+def test_disagreeing_sources_are_shown():
+    summary = search_params.summarize(RECORD)
+    rows = {r["label"]: r for r in summary["rows"]}
+    assert summary["species"] == ["Homo sapiens"]
+    assert summary["species_source"] == "PRIDE"
+    assert summary["species_notes"] == ["SDRF says Rattus norvegicus. Using Homo sapiens."]
+    assert rows["Precursor tolerance"]["note"] == "SDRF says 5 ppm"
+    assert rows["Enzyme"]["note"] == "SDRF says Trypsin"
+    assert rows["Missed cleavages"]["note"] == ""  # the SDRF gives none, so nothing disagrees
+
+
+def test_summary_survives_a_record_with_missing_fields():
+    assert search_params.summarize({"parameters": {"enzyme": {"effective_value": None}}})["rows"] == []
+
+
+# --- the job ----------------------------------------------------------------
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("MSFLOW_DATA", str(tmp_path))
+    calls = []
+
+    def fetch(acc):
+        calls.append(acc)
+        return RECORD
+
+    runner = Runner(read_pdf=lambda path: doc("Data are on PRIDE: PXD043814."), fetch=fetch)
+    c = TestClient(create_app(runner))
+    c.runner, c.calls = runner, calls
+    return c
+
+
+def test_upload_runs_all_three_steps(client):
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    state = finished(client, job["id"])
+    assert state["status"] == "done"
+    assert state["paper"] == {"title": "A Paper Title", "pages": 3}
+    assert state["dataset"]["accession"] == "PXD043814"
+    assert client.calls == ["PXD043814"]
+    assert len(state["search"]["rows"]) == 13
+    assert "PXD043814" in client.get(f"/api/papers/{job['id']}/markdown").text
+
+
+def test_not_a_pdf_is_refused(client):
+    assert client.post("/api/papers", files={"file": ("p.pdf", b"hello", "application/pdf")}).status_code == 400
+
+
+def test_paper_without_accession_stops_and_accepts_one(client):
+    client.runner.read_pdf = lambda path: doc("Data are available on request.")
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    state = finished(client, job["id"])
+    assert state["status"] == "failed"
+    assert step(state, "dataset")["state"] == "failed"
+    assert state["paper"]["title"] == "A Paper Title"  # step 1's result is kept
+
+    assert client.post(f"/api/papers/{job['id']}/accession", json={"accession": "nonsense"}).status_code == 400
+    client.post(f"/api/papers/{job['id']}/accession", json={"accession": "pxd043814"})
+    state = finished(client, job["id"])
+    assert state["status"] == "done" and state["dataset"]["accession"] == "PXD043814"
+
+
+def test_paper_model_down_fails_only_the_search_step(client):
+    def down(acc):
+        raise search_params.PaperModelError("The Paper_model service is not answering.")
+    client.runner.fetch = down
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    state = finished(client, job["id"])
+    assert state["status"] == "failed"
+    assert step(state, "dataset")["state"] == "done"
+    assert step(state, "search") == {"key": "search", "label": "Get the search settings",
+                                     "state": "failed", "detail": "The Paper_model service is not answering."}
+
+
+def test_mineru_failure_is_reported(client):
+    def broken(path):
+        raise RuntimeError("mineru CLI failed (exit 1)")
+    client.runner.read_pdf = broken
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    state = finished(client, job["id"])
+    assert step(state, "read")["state"] == "failed" and "mineru" in step(state, "read")["detail"]
+
+
+# --- the spec ---------------------------------------------------------------
+
+from msflow import spec  # noqa: E402
+import yaml  # noqa: E402
+
+FRONT = "Article\n# A Paper Title\nhttps://doi.org/10.3390/molecules28155724\nData: 10.6019/PXD043814"
+
+
+def test_spec_holds_what_steps_1_to_3_know():
+    s = spec.build("A Paper Title", "p.pdf", FRONT, "PXD043814", RECORD)
+    assert s["paper"] == {"title": "A Paper Title", "doi": "10.3390/molecules28155724", "journal": None, "pdf": "p.pdf"}
+    assert s["dataset"]["accession"] == "PXD043814"
+    assert s["design"]["quantification"] == {"strategy": "SILAC", "plex": 2, "channels": None}
+    assert s["database"]["proteomes"] == [{"organism": "Homo sapiens", "taxid": 9606, "source": "UniProt",
+                                           "proteome": "UP000005640", "reviewed_only": False}]
+    assert s["search"]["enzyme"] == "Trypsin/P"
+    assert s["search"]["precursor_tolerance"] == {"value": 7, "unit": "ppm"}
+    assert s["search"]["variable_modifications"] == [
+        {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M"},
+        {"name": "Acetyl", "unimod": "UNIMOD:1", "position": "Protein N-term"}]
+    assert s["search"]["fdr"] == {"psm": 0.01, "peptide": 0.01, "protein": 0.01}
+
+
+def test_spec_never_says_auto_and_lists_every_null():
+    s = spec.build("A Paper Title", "p.pdf", FRONT, "PXD043814", RECORD)
+    text = spec.to_yaml(s)
+    assert ": auto" not in text and "- auto" not in text
+    assert yaml.safe_load(text) == s
+    missing = {m["field"] for m in s["missing"]}
+    assert {"acquisition", "analyses", "claims", "processing", "dataset.files",
+            "search.paper_engine", "design.conditions", "paper.journal"} <= missing
+    assert "search.enzyme" not in missing and "search" not in missing
+    assert all(m["why"] for m in s["missing"])
+
+
+def test_spec_records_sources_and_conflicts():
+    s = spec.build("A Paper Title", "p.pdf", FRONT, "PXD043814", RECORD)
+    assert s["sources"]["search.enzyme"] == "pride_protocol"
+    assert s["sources"]["search.peptide_length.max"] == "default"
+    assert s["sources"]["search.fdr.psm"] == "default"
+    assert s["sources"]["database.proteomes"] == "pride"
+    assert s["sources"]["dataset.accession"] == "paper"
+    conflicts = {c["field"]: c for c in s["conflicts"]}
+    assert conflicts["database.proteomes"] == {"field": "database.proteomes", "used": "Homo sapiens",
+                                               "other": "Rattus norvegicus", "other_source": "sdrf"}
+    assert conflicts["search.precursor_tolerance.value"]["other"] == "5"
+    assert conflicts["search.enzyme"]["other"] == "Trypsin"
+
+
+def test_spec_without_a_paper_model_record_marks_the_search_missing():
+    s = spec.build("A Paper Title", "p.pdf", "no doi here", None, None)
+    missing = {m["field"]: m["why"] for m in s["missing"]}
+    assert missing["search"] == "Paper_model did not return it"
+    assert missing["dataset.accession"] == "no PXD accession in the paper"
+    assert missing["paper.doi"] == "no DOI on the first page of the PDF"
+    assert s["conflicts"] == [] and "dataset.accession" not in s["sources"]
+
+
+def test_job_writes_the_spec_to_disk_and_serves_it(client, tmp_path):
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    state = finished(client, job["id"])
+    served = client.get(f"/api/papers/{job['id']}/spec").text
+    assert yaml.safe_load(served)["search"]["enzyme"] == "Trypsin/P"
+    assert Path(state["spec"]["path"]).read_text(encoding="utf-8") == served
+    assert state["spec"]["conflicts"] > 0 and state["spec"]["missing"] > 0
+
+
+def test_spec_is_still_written_when_paper_model_is_down(client):
+    def down(acc):
+        raise search_params.PaperModelError("down")
+    client.runner.fetch = down
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    finished(client, job["id"])
+    s = yaml.safe_load(client.get(f"/api/papers/{job['id']}/spec").text)
+    assert s["dataset"]["accession"] == "PXD043814" and s["search"] is not None
+    assert "search" in {m["field"] for m in s["missing"]}

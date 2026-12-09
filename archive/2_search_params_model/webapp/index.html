@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PXD Search Parameters</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><circle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%231d6f8f%22/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* One PXD in, its search parameters out: project | species + FASTA | parameter table | FragPipe export. */
+:root {
+  --bg: #f3f5f6; --panel: #ffffff; --ink: #18232b; --muted: #5b6b76; --line: #d9e0e4; --soft: #eaf0f2;
+  --accent: #1d6f8f; --accent-ink: #ffffff; --accent-soft: #dcecf2;
+  --ok: #1f7a4d; --ok-soft: #dff1e7; --warn: #a2620a; --warn-soft: #fbedd6; --bad: #b3372f; --bad-soft: #f8e1df;
+  --multi: #6a4bb0; --multi-soft: #ece6f8; --none: #607080; --none-soft: #e6eaee;
+  --font-ui: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-read: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11171b; --panel: #182127; --ink: #e3eaee; --muted: #93a4ae; --line: #2b3840; --soft: #1e2a31;
+  --accent: #5fb3d3; --accent-ink: #0c1418; --accent-soft: #1d3a47;
+  --ok: #5fcf95; --ok-soft: #173326; --warn: #e8ad4d; --warn-soft: #3a2b12; --bad: #f08a80; --bad-soft: #3d1f1c;
+  --multi: #b39cf0; --multi-soft: #2a2342; --none: #9aabb8; --none-soft: #242f36; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11171b; --panel: #182127; --ink: #e3eaee; --muted: #93a4ae; --line: #2b3840; --soft: #1e2a31;
+  --accent: #5fb3d3; --accent-ink: #0c1418; --accent-soft: #1d3a47;
+  --ok: #5fcf95; --ok-soft: #173326; --warn: #e8ad4d; --warn-soft: #3a2b12; --bad: #f08a80; --bad-soft: #3d1f1c;
+  --multi: #b39cf0; --multi-soft: #2a2342; --none: #9aabb8; --none-soft: #242f36; color-scheme: dark }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.45; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--none); }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
+.search { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.search input[type=text] { flex: 1 1 200px; min-width: 0; font-family: var(--font-mono); font-size: 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); text-transform: uppercase; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 14px; font-weight: 600; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:hover:not(:disabled) { filter: brightness(1.05); }
+label.chk { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+.msg.err { background: var(--bad-soft); color: var(--bad); }
+.msg.busy { background: var(--accent-soft); color: var(--ink); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 14px; }
+.title { font-family: var(--font-read); font-size: 19px; font-weight: 600; margin: 2px 0 6px; }
+.meta { color: var(--muted); font-size: 13px; display: flex; gap: 14px; flex-wrap: wrap; }
+.downloads { display: flex; gap: 8px; flex-wrap: wrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 9px 8px; border-top: 1px solid var(--line); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0; }
+td.field { font-weight: 600; white-space: nowrap; }
+.val { font-family: var(--font-mono); font-size: 13px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin: 1px 3px 1px 0; white-space: nowrap; }
+.src-protocol { background: var(--ok-soft); color: var(--ok); }
+.src-api { background: var(--multi-soft); color: var(--multi); }
+.src-sdrf { background: var(--accent-soft); color: var(--accent); }
+.src-default, .src-fixed { background: var(--none-soft); color: var(--none); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.mods { margin: 0; padding: 0; list-style: none; }
+.mods li { margin: 2px 0; }
+.role { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+details.ev summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+details.ev blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--line); font-family: var(--font-read); font-size: 13.5px; color: var(--ink); background: var(--soft); border-radius: 0 6px 6px 0; }
+.alt { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.sp { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.sp:first-of-type { border-top: 0; }
+.sp i { font-weight: 600; }
+.small { font-size: 12px; color: var(--muted); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--font-mono); font-size: 12.5px; word-break: break-word; }
+.notes { margin: 10px 0 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
+.proto { font-family: var(--font-read); font-size: 14px; white-space: pre-wrap; max-height: 320px; overflow: auto; background: var(--soft); padding: 10px 12px; border-radius: 8px; }
+.hidden { display: none !important; }
+.table-scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>PXD &rarr; search parameters</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="health">checking service…</span></div>
+  </header>
+
+  <form class="search" id="form">
+    <input type="text" id="acc" placeholder="PXD000164" autocomplete="off" spellcheck="false" aria-label="PXD accession">
+    <button class="btn primary" id="go" type="submit">Get parameters</button>
+    <label class="chk"><input type="checkbox" id="refresh"> re-extract (ignore cache)</label>
+  </form>
+  <div id="msg" class="msg hidden"></div>
+
+  <div id="out" class="hidden">
+    <section class="card">
+      <div class="small" id="p-acc"></div>
+      <div class="title" id="p-title"></div>
+      <div class="meta" id="p-meta"></div>
+    </section>
+
+    <section class="card">
+      <h2>Export</h2>
+      <div class="downloads">
+        <a class="btn primary" id="dl-wf" href="#">FragPipe workflow (.workflow)</a>
+        <a class="btn" id="dl-fasta" href="#">FASTA</a>
+        <a class="btn" id="dl-json" href="#">JSON record</a>
+      </div>
+      <p class="small" style="margin:10px 0 0">The workflow runs MSFragger &rarr; MSBooster &rarr; Percolator. In FragPipe, use <b>Workflow &rsaquo; Load</b>, then load the FASTA in the <b>Database</b> tab and add decoys and contaminants there. The FASTA download fetches UniProt proteomes the first time, which can take a minute.</p>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Species &amp; FASTA</h2>
+        <div id="species"></div>
+      </section>
+      <section class="card">
+        <h2>FragPipe settings</h2>
+        <dl class="kv" id="fp"></dl>
+        <ul class="notes" id="fp-notes"></ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Parameters</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Field</th><th>Value</th><th>Source</th><th>Evidence</th></tr></thead>
+          <tbody id="params"></tbody>
+        </table>
+      </div>
+      <p class="small" style="margin:10px 0 0">Sources: <span class="tag src-protocol">protocol</span> the protocol text, <span class="tag src-api">api</span> PRIDE metadata, <span class="tag src-sdrf">sdrf</span> the SDRF file, <span class="tag src-default">default</span> a default value. When sources disagree, the protocol wins.</p>
+    </section>
+
+    <section class="card">
+      <h2>Protocols</h2>
+      <details><summary class="small">Sample processing protocol</summary><div class="proto" id="sp"></div></details>
+      <details style="margin-top:8px"><summary class="small">Data processing protocol</summary><div class="proto" id="dp"></div></details>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const FIELDS = [
+  ["species", "Species"], ["acquisition_method", "Acquisition"], ["label", "Label"], ["enzyme", "Enzyme"],
+  ["precursor_tolerance", "Precursor tol."], ["fragment_tolerance", "Fragment tol."], ["modifications", "Modifications"],
+  ["peptide_length", "Peptide length"], ["mz_range", "m/z range"], ["fdr", "FDR"]];
+const FP_KEYS = [
+  ["template", "Base workflow"], ["msfragger.search_enzyme_name_1", "Enzyme"], ["msfragger.search_enzyme_name_2", "Enzyme 2"],
+  ["msfragger.allowed_missed_cleavage_1", "Missed cleavages"], ["msfragger.num_enzyme_termini", "Enzyme termini"],
+  ["precursor", "Precursor tol."], ["fragment", "Fragment tol."],
+  ["msfragger.digest_min_length", "Min length"], ["msfragger.digest_max_length", "Max length"],
+  ["fixed", "Fixed mods"], ["variable", "Variable mods"], ["msfragger.max_variable_mods_per_peptide", "Max var. mods"],
+  ["tmtintegrator.channel_num", "TMT-Integrator"], ["chain", "Pipeline"]];
+
+function fmt(field, v) {
+  if (v == null) return "<span class='small'>—</span>";
+  if (field === "modifications") {
+    const li = m => `<li>${esc(m.name)} <span class="small">${esc(m.site || "")}${m.position && m.position !== "Anywhere" ? " @ " + esc(m.position) : ""} · ${esc(m.unimod || "")}</span></li>`;
+    let h = "";
+    for (const role of ["fixed", "variable"]) {
+      h += `<div class="role">${role}</div><ul class="mods">${(v[role] || []).map(li).join("") || "<li class='small'>none</li>"}</ul>`;
+    }
+    if (v.max_variable_mods != null) h += `<div class="small">max ${esc(v.max_variable_mods)} variable per peptide</div>`;
+    return h;
+  }
+  if (field === "species") return esc((v.names || []).join(", "));
+  if (field.endsWith("tolerance")) return esc(`${v.value} ${v.unit}`);
+  if (field === "label") return esc(v.type + (v.plex ? ` ${v.plex}-plex` : ""));
+  if (field === "enzyme") return esc(`${v.name}${v.missed_cleavages != null ? `, ${v.missed_cleavages} missed` : ""}`);
+  if (field === "peptide_length" || field === "mz_range") return esc(`${v.min} – ${v.max}`);
+  if (field === "fdr") return esc(`PSM ${v.psm} · peptide ${v.peptide} · protein ${v.protein}`);
+  if (field === "acquisition_method") return esc(v.value);
+  return esc(JSON.stringify(v));
+}
+
+function sources(src) {
+  if (!src) return "";
+  const vals = [...new Set(Object.values(src))];
+  return vals.map(s => `<span class="tag src-${esc(s)}">${esc(s)}</span>`).join("");
+}
+
+function row(field, name, p) {
+  let alt = "";
+  if (p.agree === false && p.disagree_with?.length) {
+    const others = p.disagree_with.map(s => {
+      const v = p[`${s}_value`];
+      return v ? `${esc(s)}: ${field === "modifications" ? esc([...(v.fixed||[]), ...(v.variable||[])].map(m => m.name).join(", ")) : fmt(field, v)}` : esc(s);
+    });
+    alt = `<div class="alt"><span class="tag warn">disagrees</span> ${others.join(" · ")}</div>`;
+  }
+  const repairs = (p.protocol_repairs || []).map(r => `<div class="alt">${esc(r)}</div>`).join("");
+  const ev = p.evidence ? `<details class="ev"><summary>quote</summary><blockquote>${esc(p.evidence)}</blockquote></details>` : "<span class='small'>—</span>";
+  return `<tr><td class="field">${esc(name)}</td><td class="val">${fmt(field, p.effective_value)}${alt}${repairs}</td><td>${sources(p.source)}</td><td>${ev}</td></tr>`;
+}
+
+function timing(rec, requestSecs) {
+  const t = rec.timing, req = `this request ${requestSecs.toFixed(1)} s`;
+  if (!t) return `⏱ ${req}${rec.from_cache ? " (cached before timing was recorded)" : ""}`;
+  return rec.from_cache ? `⏱ extracted in ${t.extract_seconds} s on ${esc(t.extracted_at)} · from cache, ${req}`
+                        : `⏱ extracted in ${t.extract_seconds} s · ${req}`;
+}
+
+function parseWorkflow(text) {
+  const kv = {}, notes = [];
+  let template = "";
+  for (const line of text.split("\n")) {
+    if (line.startsWith("# NOTE: ")) notes.push(line.slice(8));
+    const t = line.match(/^# Workflow: \S+ \(from (.+)\)/);
+    if (t) template = t[1];
+    if (!line.startsWith("#") && line.includes("=")) {
+      const i = line.indexOf("="); kv[line.slice(0, i)] = line.slice(i + 1);
+    }
+  }
+  const unit = u => u === "1" ? "ppm" : "Da";
+  const pairs = {
+    template,
+    precursor: `${kv["msfragger.precursor_mass_lower"]} … +${kv["msfragger.precursor_mass_upper"]} ${unit(kv["msfragger.precursor_mass_units"])}`,
+    fragment: `${kv["msfragger.fragment_mass_tolerance"]} ${unit(kv["msfragger.fragment_mass_units"])}`,
+    fixed: (kv["msfragger.table.fix-mods"] || "").split("; ").map(r => r.split(",")).filter(r => +r[0] !== 0)
+      .map(r => `${(+r[0]).toFixed(4)} ${r[1].split(" ")[0]}`).join(", ") || "none",
+    variable: (kv["msfragger.table.var-mods"] || "").split("; ").map(r => r.split(",")).filter(r => r[2] === "true")
+      .map(r => `${(+r[0]).toFixed(4)} ${r[1]}`).join(", ") || "none",
+    chain: ["msfragger.run-msfragger", "msbooster.run-msbooster", "percolator.run-percolator"]
+      .map((k, i) => `${["MSFragger", "MSBooster", "Percolator"][i]} ${kv[k] === "true" ? "✓" : "✗"}`).join(" → "),
+  };
+  return {kv: {...kv, ...pairs}, notes};
+}
+
+async function health() {
+  try {
+    const h = await (await fetch("/health")).json();
+    $("dot").className = "dot " + (h.model ? "ok" : "warn");
+    $("health").textContent = h.model ? `model: ${h.adapter} · ${h.cached} cached` : `no model (parser + API + defaults) · ${h.cached} cached`;
+  } catch { $("dot").className = "dot bad"; $("health").textContent = "service not reachable"; }
+}
+
+function show(kind, html) {
+  const m = $("msg");
+  m.className = `msg ${kind}`; m.innerHTML = html;
+  if (!html) m.classList.add("hidden");
+}
+
+let timer = null;
+async function run(acc) {
+  acc = acc.trim().toUpperCase();
+  if (!/^PXD\d{6}$/.test(acc)) { show("err", "Enter an accession of the form PXD000164."); return; }
+  history.replaceState(null, "", "#" + acc);
+  $("go").disabled = true; $("out").classList.add("hidden");
+  const t0 = Date.now();
+  show("busy", `Extracting <b>${acc}</b>…`);
+  timer = setInterval(() => show("busy", `Extracting <b>${acc}</b>… ${Math.round((Date.now() - t0) / 1000)} s (the first extraction of a PXD reads its protocols with the model)`), 1000);
+  try {
+    const refresh = $("refresh").checked ? "?refresh=1" : "";
+    const [recR, projR] = await Promise.all([fetch(`/extract/${acc}${refresh}`), fetch(`/project/${acc}`)]);
+    const rec = await recR.json();
+    if (!recR.ok || rec.error) throw new Error(rec.error || recR.statusText);
+    const proj = projR.ok ? await projR.json() : {};
+    const wf = await (await fetch(`/workflow/${acc}`)).text();
+    render(acc, rec, proj, wf, (Date.now() - t0) / 1000);
+    show("", "");
+  } catch (e) {
+    show("err", `${esc(acc)}: ${esc(e.message)}`);
+  } finally {
+    clearInterval(timer); $("go").disabled = false; $("refresh").checked = false; health();
+  }
+}
+
+function render(acc, rec, proj, wf, requestSecs) {
+  $("p-acc").innerHTML = `<a href="https://www.ebi.ac.uk/pride/archive/projects/${acc}" target="_blank" rel="noopener">${acc} on PRIDE ↗</a>${rec.text_extracted ? "" : " · <span class='tag warn'>protocols not read by the model</span>"}`;
+  $("p-title").textContent = proj.title || "";
+  $("p-meta").innerHTML = [proj.submission_date && `submitted ${esc(proj.submission_date)}`,
+    proj.instruments?.length && esc(proj.instruments.join(", ")),
+    rec.sdrf_files?.length && `SDRF: ${esc(rec.sdrf_files.join(", "))}`,
+    timing(rec, requestSecs)].filter(Boolean).map(s => `<span>${s}</span>`).join("");
+
+  $("dl-wf").href = `/workflow/${acc}`; $("dl-wf").download = `${acc}.workflow`;
+  $("dl-fasta").href = `/fasta/${acc}`; $("dl-fasta").download = `${acc}.fasta`;
+  const blob = new Blob([JSON.stringify(rec, null, 1)], {type: "application/json"});
+  $("dl-json").href = URL.createObjectURL(blob); $("dl-json").download = `${acc}.json`;
+
+  const sp = rec.parameters.species || {};
+  const fasta = sp.fasta || [];
+  $("dl-fasta").textContent = `FASTA (${fasta.length} species)`;
+  $("dl-fasta").classList.toggle("hidden", !fasta.length);
+  $("species").innerHTML = !fasta.length ? "<span class='small'>No species found.</span>" : fasta.map(f => `<div class="sp"><div><i>${esc(f.species)}</i><div class="small">taxid ${esc(f.taxid ?? "?")} · ${f.proteome ? `proteome <a href="https://www.uniprot.org/proteomes/${esc(f.proteome)}" target="_blank" rel="noopener">${esc(f.proteome)}</a>` : "no reference proteome"}${f.reviewed_only ? " · Swiss-Prot only" : ""}</div></div><a class="small" href="${esc(f.url)}" target="_blank" rel="noopener">UniProt FASTA ↗</a></div>`).join("")
+    + `<div class="small" style="margin-top:6px">Source: ${sources(sp.source)}${sp.agree === false ? ` <span class="tag warn">disagrees</span> ${(sp.disagree_with || []).map(s => `${esc(s)}: ${esc((sp[s + "_value"]?.names || []).join(", "))}`).join(" · ")}` : ""}</div>`;
+
+  const {kv, notes} = parseWorkflow(wf);
+  $("fp").innerHTML = FP_KEYS.filter(([k]) => kv[k] != null && kv[k] !== "" && !(k.endsWith("_2") && kv[k] === "null"))
+    .filter(([k]) => k !== "tmtintegrator.channel_num" || /TMT|iTRAQ/.test(kv.template))
+    .map(([k, name]) => `<dt>${esc(name)}</dt><dd>${esc(kv[k])}</dd>`).join("");
+  $("fp-notes").innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join("");
+
+  $("params").innerHTML = FIELDS.filter(([f]) => rec.parameters[f]).map(([f, n]) => row(f, n, rec.parameters[f])).join("");
+  $("sp").textContent = proj.sample_protocol || "—";
+  $("dp").textContent = proj.data_protocol || "—";
+  $("out").classList.remove("hidden");
+}
+
+$("form").addEventListener("submit", e => { e.preventDefault(); run($("acc").value); });
+health();
+const fromHash = location.hash.slice(1);
+if (fromHash) { $("acc").value = fromHash; run(fromHash); }
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+uploads/
+output/
+.venv/
+venv/
+.mineru_cache/
+*.egg-info/
+build/
+dist/

@@ -1,0 +1,2758 @@
+species	taxid	projects
+Homo sapiens	9606	19777
+Mus musculus	10090	7080
+Saccharomyces cerevisiae	4932	1257
+Escherichia coli	562	1167
+Arabidopsis thaliana	3702	1130
+Rattus norvegicus	10116	975
+Bos taurus	9913	549
+Drosophila melanogaster	7227	408
+Sus scrofa	9823	378
+Caenorhabditis elegans	6239	300
+Staphylococcus aureus	1280	244
+Trypanosoma brucei	5691	221
+Oryza sativa	4530	202
+Plasmodium falciparum	5833	200
+Gallus gallus	9031	187
+Pseudomonas aeruginosa	208963	184
+Toxoplasma gondii	5811	179
+Danio rerio	7955	169
+Mycobacterium tuberculosis	1773	156
+Triticum aestivum	4565	152
+Candida albicans	5476	138
+Xenopus laevis	8355	137
+Equus caballus	9796	136
+Zea mays	4577	135
+Bacillus subtilis	1423	114
+Chlamydomonas reinhardtii	3055	114
+Schizosaccharomyces pombe	4896	105
+Canis familiaris	9615	100
+Glycine max	3847	100
+Solanum lycopersicum	4081	87
+Ovis aries	9940	81
+Hordeum vulgare	4513	77
+Oryctolagus cuniculus	9986	77
+Salmonella enterica	28901	75
+Nicotiana benthamiana	4100	69
+Pseudomonas putida	303	66
+Cricetulus griseus	10029	62
+Apis mellifera	7460	61
+Plasmodium berghei	5821	60
+Klebsiella pneumoniae	573	56
+Burkholderia cenocepacia	95486	54
+Dictyostelium discoideum	44689	54
+Trypanosoma cruzi	5693	54
+Nicotiana tabacum	4097	53
+Bacillus cereus	1396	52
+Macaca mulatta	9544	52
+Bombyx mori	7091	50
+Mycobacterium smegmatis	1772	50
+Acinetobacter baumannii	400667	49
+Cryptococcus neoformans	5207	49
+Streptococcus pneumoniae	1313	48
+Solanum tuberosum	4113	47
+Bacteroides thetaiotaomicron	818	45
+Enterococcus faecalis	1351	44
+Rattus rattus	10117	44
+Haloferax volcanii	2246	41
+Cercopithecus aethiops	9534	39
+Pisum sativum	3888	39
+Capra hircus	9925	38
+Vitis vinifera	29760	38
+Campylobacter jejuni	197	36
+Physcomitrella patens	145481	36
+Helicobacter pylori	210	35
+Brassica napus	3708	34
+Mycoplasma pneumoniae	272634	34
+Acyrthosiphon pisum	7029	33
+Aedes aegypti	7159	33
+Francisella tularensis	263	32
+Mesocricetus auratus	10036	31
+Listeria monocytogenes	1639	30
+Peptoclostridium difficile	272563	30
+Neosartorya fumigata	746128	29
+Salmonella typhimurium	588858	29
+Bordetella pertussis	520	27
+Cicer arietinum	3827	27
+Leishmania donovani	5661	27
+Arachis hypogaea	3818	26
+Brassica oleracea	3712	26
+Aspergillus fumigatus		25
+Lactobacillus plantarum	1590	25
+Porphyromonas gingivalis	837	25
+Salmo salar	8030	24
+Vibrio cholerae	666	24
+Oncorhynchus mykiss	8022	23
+Streptomyces coelicolor	1902	23
+Botryotinia fuckeliana	40559	22
+Felis catus	9685	22
+Giardia lamblia		22
+Legionella pneumophila	446	22
+Myxococcus xanthus	34	22
+Candida glabrata	5478	21
+Chlorocebus sabaeus	60711	21
+Entamoeba histolytica	5759	21
+Leishmania mexicana	5665	21
+Fasciola hepatica	6192	20
+Phaeodactylum tricornutum	2850	20
+Pseudomonas fluorescens	294	20
+Streptococcus pyogenes		20
+Bifidobacterium longum	216816	19
+Canis lupus	9612	19
+Emericella nidulans	227321	19
+Haemonchus contortus	6289	19
+Halobacterium salinarum	2242	19
+Leishmania major	5664	19
+Neisseria gonorrhoeae	242231	19
+Nematostella vectensis	45351	19
+Akkermansia muciniphila	239935	18
+Crassostrea gigas	29159	18
+Marchantia polymorpha	3197	18
+Anopheles gambiae	7165	17
+Cavia porcellus	10141	17
+Chaetomium thermophilum	759272	17
+Gossypium hirsutum	3635	17
+Aspergillus niger	425011	16
+Corynebacterium glutamicum	1718	16
+Giardia intestinalis	5741	16
+Leishmania infantum	5671	16
+Medicago truncatula	3880	16
+Ursus arctos	9644	16
+Deinococcus radiodurans	1299	15
+Lactococcus lactis	1358	15
+Mycobacterium abscessus	561007	15
+Shigella flexneri	623	15
+Trichomonas vaginalis	5722	15
+Acanthamoeba castellanii	5755	14
+Capsicum annuum	4072	14
+Diaphorina citri	121845	14
+Faecalibacterium prausnitzii	853	14
+Macaca fascicularis	9541	14
+Neisseria meningitidis	487	14
+Pan troglodytes	9598	14
+Paramecium tetraurelia	5888	14
+Pseudomonas syringae	317	14
+Synechococcus elongatus	1140	14
+Anaerostipes caccae	105841	13
+Aspergillus flavus	332952	13
+Bacillus thuringiensis	1428	13
+Bacteroides fragilis	817	13
+Caulobacter crescentus	565050	13
+Cervus elaphus	9860	13
+Citrus sinensis	2711	13
+Fusarium oxysporum	5507	13
+Galleria mellonella	7137	13
+Malus domestica	3750	13
+Mycobacterium bovis	1765	13
+Plasmodium yoelii	5861	13
+Saccharomycopsis capsularis	36036	13
+Shewanella oneidensis	211586	13
+Spodoptera frugiperda	7108	13
+Tetrahymena thermophila	5911	13
+Beauveria bassiana	655819	12
+Beta vulgaris	161934	12
+Blautia producta	33035	12
+Brucella abortus	359391	12
+Chlamydia trachomatis	813	12
+Cupriavidus necator	106590	12
+Emiliania huxleyi	2903	12
+Gammarus fossarum	52638	12
+Ixodes scapularis	6945	12
+Labeo rohita	84645	12
+Leptospira interrogans	173	12
+Rhizobium leguminosarum	384	12
+Ricinus communis	3988	12
+Ruegeria pomeroyi	89184	12
+Streptococcus mutans	1309	12
+Thalassiosira pseudonana	35128	12
+Bubalus bubalis	89462	11
+Camellia sinensis	4442	11
+Candidatus kuenenia		11
+Clostridium butyricum	1492	11
+Cryptosporidium parvum	5807	11
+Flavobacterium johnsoniae	986	11
+Gadus morhua	8049	11
+Komagataella phaffii	460519	11
+Medicago sativa	3879	11
+Neurospora crassa	5141	11
+Olea europaea	4146	11
+Orbicella annularis	48500	11
+Pinus radiata	3347	11
+Rhodopseudomonas palustris	1076	11
+Schistosoma mansoni	6183	11
+Sulfobacillus thermosulfidooxidans	28034	11
+Unclassified bacteria	49928	11
+Yarrowia lipolytica	4952	11
+Amphibalanus amphitrite	1232801	10
+Anas platyrhynchos	8839	10
+Camelus dromedarius	9838	10
+Desulfovibrio vulgaris		10
+Enterococcus faecium	1352	10
+Histomonas meleagridis	135588	10
+Komagataella pastoris	644223	10
+Methanosarcina mazei		10
+Mytilus galloprovincialis	29158	10
+Ostreococcus tauri	70448	10
+Paracoccidioides brasiliensis	502780	10
+Phytophthora infestans	4787	10
+Sorghum bicolor	4558	10
+Staphylococcus epidermidis	1282	10
+Tenualosa ilisha	373995	10
+Thermus thermophilus	274	10
+Yersinia pestis	632	10
+Bombus terrestris	30195	9
+Clostridioides difficile	1496	9
+Clostridium autoethanogenum	84023	9
+Cyprinus carpio	7962	9
+Diplonema papillatum	91374	9
+Eucalyptus grandis	71139	9
+Fusobacterium nucleatum	851	9
+Meleagris gallopavo	9103	9
+Nitrososphaera viennensis	1034015	9
+Populus trichocarpa	3694	9
+Rhodotorula toruloides	5286	9
+Saccharum hybrid		9
+Sarcophilus harrisii	9305	9
+Secale cereale	4550	9
+Sordaria macrospora	5147	9
+Sparus aurata	8175	9
+Streptococcus thermophilus	1308	9
+Struthio camelus	8801	9
+Sulfolobus islandicus	43080	9
+Taeniopygia guttata	59729	9
+Xenopus tropicalis	8364	9
+Zymomonas mobilis	542	9
+Acidithiobacillus caldus	33059	8
+Alteromonas macleodii	28108	8
+Anser cygnoides	8845	8
+Avena sativa	4498	8
+Bothrops jararaca	8724	8
+Brachypodium distachyon	15368	8
+Brassica rapa	3711	8
+Burkholderia pseudomallei	272560	8
+Burkholderia thailandensis	57975	8
+Chlorella vulgaris	3077	8
+Coffea arabica	13443	8
+Corynebacterium diphtheriae	1717	8
+Coxiella burnetii	777	8
+Cucumis sativus	3659	8
+Deinococcus proteolyticus		8
+Enterobacter cloacae	550	8
+Lactobacillus casei		8
+Mycobacterium marinum	216594	8
+Mycoplasma gallisepticum	2096	8
+Nannochloropsis oceanica		8
+Paracoccus denitrificans	266	8
+Picea abies	3329	8
+Plutella xylostella	51655	8
+Pongo pygmaeus	9600	8
+Prochlorococcus marinus	1219	8
+Quercus ilex	58334	8
+Rhizobium radiobacter	358	8
+Rhodnius prolixus	13249	8
+Roseburia intestinalis	166486	8
+Ruminococcus gnavus	33038	8
+Sinorhizobium meliloti	698936	8
+Spermophilus tridecemlineatus	43179	8
+Streptococcus agalactiae	1311	8
+Tursiops truncatus	9739	8
+Verticillium dahliae	27337	8
+Aggregatibacter actinomycetemcomitans	714	7
+Agrobacterium fabrum		7
+Anopheles stephensi	30069	7
+Bacteroides uniformis	820	7
+Brugia malayi	6279	7
+Candida parapsilosis	5480	7
+Carica papaya	3649	7
+Cellular organisms	131567	7
+Citrobacter rodentium	67825	7
+Cupriavidus metallidurans	119219	7
+Daphnia magna	35525	7
+Dehalococcoides mccartyi	255470	7
+Echinococcus granulosus	6210	7
+Erysipelatoclostridium ramosum		7
+Euglena gracilis	3039	7
+Frankia alni	1859	7
+Helicoverpa armigera	29058	7
+Heliocidaris erythrogramma	7634	7
+Hevea brasiliensis	3981	7
+Ixodes ricinus	34613	7
+Kluyveromyces marxianus	4911	7
+Lactobacillus rhamnosus		7
+Leptospirillum ferriphilum	178606	7
+Mycobacterium avium	1764	7
+Nelumbo nucifera	4432	7
+Panicum virgatum	38727	7
+Paracoccidioides lutzii	502779	7
+Phocaeicola vulgatus	821	7
+Proteus mirabilis	584	7
+Rangifer tarandus	9870	7
+Rhodobacter capsulatus	1061	7
+Stenotrophomonas maltophilia	40324	7
+Ustilaginoidea virens	1159556	7
+Vicia faba	3906	7
+Xanthomonas campestris	339	7
+Anisakis simplex	6269	6
+Bacillus licheniformis	1402	6
+Bacillus pumilus	315750	6
+Bacteroides ovatus		6
+Bos indicus	9915	6
+Bradyrhizobium japonicum	375	6
+Callithrix jacchus	9483	6
+Candida tropicalis	5482	6
+Candidatus accumulibacter	327159	6
+Chenopodium quinoa	63459	6
+Citrus maxima	37334	6
+Ctenopharyngodon idella	7959	6
+Equus asinus	9793	6
+Eriocheir sinensis	95602	6
+Eubacterium limosum	1736	6
+Fusarium graminearum	5518	6
+Geobacter sulfurreducens	35554	6
+Gibberella zeae	229533	6
+Haemophilus influenzae	727	6
+Hydra vulgaris	6087	6
+Ictalurus punctatus	7998	6
+Juglans regia	51240	6
+Lactobacillus acidophilus	1579	6
+Leishmania tarentolae	5689	6
+Merluccius bilinearis	79698	6
+Micrococcus luteus	1270	6
+Mustela putorius	9668	6
+Mytilus edulis	6550	6
+Myzus persicae	13164	6
+Naja naja	35670	6
+Nothobranchius furzeri	105023	6
+Olavius algarvensis		6
+Penaeus vannamei	6689	6
+Petunia hybrida	4102	6
+Phaseolus vulgaris	3885	6
+Phytophthora sojae	67593	6
+Plasmodium vivax	5855	6
+Propionibacterium freudenreichii	1744	6
+Pyrococcus furiosus	2261	6
+Rhipicephalus microplus	6941	6
+Streptoccous pyogenes	1314	6
+Streptococcus suis	1307	6
+Streptomyces albus	1888	6
+Streptomyces venezuelae	54571	6
+Tenebrio molitor	7067	6
+Yersinia enterocolitica	630	6
+Zalophus californianus	9704	6
+Acipenser baerii	27689	5
+Agaricus bisporus	5341	5
+Agathobacter rectalis	39491	5
+Anoplocephala perfoliata	218192	5
+Arthrospira platensis	118562	5
+Aspergillus oryzae	5062	5
+Balneola vulgaris	287535	5
+Biomphalaria glabrata	6526	5
+Bordetella parapertussis	519	5
+Borrelia burgdorferi		5
+Candidatus lokiarchaeum		5
+Chlorella ohadii	2649997	5
+Coffea canephora	49390	5
+Cynodon dactylon	28909	5
+Dicentrarchus labrax	13489	5
+Dreissena polymorpha	45954	5
+Euphausia superba	6819	5
+Histoplasma capsulatum	5037	5
+Klebsiella aerogenes	548	5
+Klebsiella oxytoca	571	5
+Klebsiella variicola	244366	5
+Linum usitatissimum	4006	5
+Lolium perenne	4522	5
+Loxodonta africana	9785	5
+Lupinus albus	3870	5
+Magnaporthe oryzae	318829	5
+Mammuthus primigenius	37349	5
+Methanobrevibacter smithii	2173	5
+Microcystis aeruginosa	1126	5
+Musa acuminata		5
+Naegleria fowleri	5763	5
+Naja ashei	696811	5
+Naja mossambica	8644	5
+Octopus vulgaris	6645	5
+Oreochromis niloticus	8128	5
+Ornithodoros moubata	6938	5
+Oryzias latipes	8090	5
+Paenibacillus polymyxa	1406	5
+Panax ginseng	4054	5
+Podospora anserina	2587412	5
+Populus tremula	113636	5
+Pseudomonas pseudoalcaligenes	330	5
+Roseobacter denitrificans	375451	5
+Sagittula stellata	52603	5
+Schistosoma japonicum	6182	5
+Scophthalmus maximus	52904	5
+Serratia marcescens	615	5
+Sesamum indicum	4182	5
+Sinapis alba	3728	5
+Stichopus japonicus	307972	5
+Streptomyces lividans		5
+Stylosanthes guianensis	62615	5
+Theileria annulata	5874	5
+Theobroma cacao	3641	5
+Varroa destructor	109461	5
+Xanthomonas retroflexus	305959	5
+Acheta domesticus	6997	4
+Acidovorax citrulli	80869	4
+Actinobacillus pleuropneumoniae	715	4
+Amblyomma americanum	6943	4
+Anaerobutyricum hallii		4
+Ascaris suum	6253	4
+Aspergillus terreus	33178	4
+Bacillus anthracis	1392	4
+Bacillus velezensis	492670	4
+Bartonella henselae	283166	4
+Bothrops bilineatus	44724	4
+Brucella melitensis	29459	4
+Burkholderia diffusa	488732	4
+Burkholderia multivorans		4
+Butyrivibrio fibrisolvens	831	4
+Cairina moschata	8855	4
+Calicophoron daubneyi	300641	4
+Callinectes sapidus	6763	4
+Campylobacter fetus		4
+Cannabis sativa	3483	4
+Capsaspora owczarzaki	192875	4
+Castor fiber	10185	4
+Cellulophaga lytica	979	4
+Chryseobacterium indologenes	253	4
+Citrobacter freundii	546	4
+Clostridium botulinum	1491	4
+Coelodonta antiquitatis	222863	4
+Colwellia psychrerythraea	28229	4
+Corylus avellana	13451	4
+Crassostrea hongkongensis	298176	4
+Craterostigma plantagineum	4153	4
+Cupiennius salei	6928	4
+Daboia russelii	8707	4
+Deinococcus deserti	546414	4
+Drosophila arizonae	7263	4
+Drosophila mojavensis		4
+Echis carinatus	40353	4
+Elaeis guineensis		4
+Elephas maximus	9783	4
+Ganoderma lucidum	5315	4
+Geobacillus stearothermophilus	1422	4
+Halorubrum lacusprofundi		4
+Hathewaya proteolytica	29365	4
+Helianthus annuus	4232	4
+Hermetia illucens	343691	4
+Hippophae rhamnoides	193516	4
+Kineococcus radiotolerans	131568	4
+Leishmania braziliensis	5660	4
+Manihot esculenta	3983	4
+Marivirga tractuosa	1006	4
+Marvinbryantia formatexigens		4
+Methanococcus maripaludis	39152	4
+Methanospirillum hungatei		4
+Methylobacterium extorquens		4
+Microbacterium oxydans	82380	4
+Mycoplasma hyopneumoniae	295358	4
+Naja nigricollis	8654	4
+Neospora caninum	572307	4
+Nilaparvata lugens	108931	4
+Nostoc punctiforme	63737	4
+Panthera leo	9689	4
+Paracentrotus lividus	7656	4
+Penicillium oxalicum	69781	4
+Phaeobacter gallaeciensis	391619	4
+Phanerochaete chrysosporium	5306	4
+Phascolarctos cinereus	38626	4
+Pichia kudriavzevii	4909	4
+Platichthys flesus	8260	4
+Pleurotus ostreatus	5322	4
+Pomacea canaliculata	400727	4
+Populus canescens	80863	4
+Pseudomonas entomophila		4
+Pseudomonas stutzeri	316	4
+Pseudopedobacter saltans	151895	4
+Pseudotsuga menziesii	3357	4
+Pteropus alecto	9402	4
+Pyricularia oryzae		4
+Quercus suber	58331	4
+Ralstonia solanacearum	267608	4
+Rhizobium favelukesii	348824	4
+Rhizobium meliloti	382	4
+Rhodococcus qingshengii	334542	4
+Salmonella bongori	54736	4
+Setaria italica	4555	4
+Shigella sonnei	624	4
+Solanum peruvianum	4082	4
+Sphingomonas wittichii	160791	4
+Spinacia oleracea	3562	4
+Stylophora pistillata	50429	4
+Sulfolobus acidocaldarius	2285	4
+Sulfurospirillum multivorans	66821	4
+Thermococcus eurythermalis	1505907	4
+Thomasclavelia ramosa	1547	4
+Trichoderma reesei	51453	4
+Triticum turgidum	4571	4
+Ustilago maydis	5270	4
+Vibrio harveyi	669	4
+Vibrio parahaemolyticus	670	4
+Vicugna pacos	30538	4
+Vigna mungo	3915	4
+Vulpes vulpes	9627	4
+Xylanibacter ruminicola	839	4
+Acinetobacter calcoaceticus		3
+Aepyceros melampus	9897	3
+Aequorea victoria	6100	3
+Aliivibrio fischeri	668	3
+Alligator sinensis	38654	3
+Alnus glutinosa	3517	3
+Ancylostoma ceylanicum	53326	3
+Anguilla anguilla	7936	3
+Anopheles culicifacies		3
+Antheraea mylitta	34739	3
+Armoracia rusticana	3704	3
+Artemisia annua	35608	3
+Asterias rubens	7604	3
+Azotobacter vinelandii	354	3
+Bacillus amyloliquefaciens	1390	3
+Bacteroides caccae	47678	3
+Bacteroides cellulosilyticus	246787	3
+Bdellovibrio bacteriovorus	959	3
+Bifidobacterium bifidum		3
+Bitis arietans	8692	3
+Blautia hydrogenotrophica		3
+Boehmeria nivea	83906	3
+Bordetella bronchiseptica	518	3
+Borreliella burgdorferi	139	3
+Bos mutus		3
+Bothrops atrox	8725	3
+Bothrops cotiara	8727	3
+Bothrops moojeni	98334	3
+Breviolum minutum	2499525	3
+Bursaphelenchus xylophilus	6326	3
+Camelina sativa	90675	3
+Camponotus floridanus	104421	3
+Capreolus capreolus	9858	3
+Carya cathayensis	139927	3
+Caulobacter vibrioides	155892	3
+Cellulophaga baltica		3
+Cervus nippon		3
+Chromobacterium violaceum	536	3
+Citrus hybrid		3
+Clarias magur	1594786	3
+Clavispora lusitaniae	36911	3
+Clostridium cellulolyticum	394503	3
+Clostridium perfringens	1502	3
+Clostridium tetani		3
+Collinsella aerofaciens	74426	3
+Conus geographus	6491	3
+Conus monile	351660	3
+Crithidia fasciculata	5656	3
+Crocus sativus	82528	3
+Crocuta crocuta	9678	3
+Crotalus durissus		3
+Cryphonectria parasitica	5116	3
+Culter alburnus	194366	3
+Cyanidioschyzon merolae	45157	3
+Daphnia pulex	6669	3
+Deinococcus geothermalis		3
+Dendrobium huoshanense	154293	3
+Desulfuromonas acetexigens	38815	3
+Dichomitus squalens	114155	3
+Dickeya solani	1089444	3
+Drosophila virilis	7244	3
+Dunaliella salina	3046	3
+Echinococcus multilocularis	6211	3
+Ectocarpus siliculosus	2880	3
+Erwinia amylovora	552	3
+Eubacterium maltosivorans	2041044	3
+Eulimnogammarus cyaneus	52945	3
+Eulimnogammarus verrucosus	36941	3
+Euterpe oleracea	115466	3
+Exaiptasia pallida	1720309	3
+Fagus sylvatica	28930	3
+Felis chaus	61376	3
+Fibrobacter succinogenes		3
+Ficus carica	3494	3
+Fomitopsis pinicola	40483	3
+Gammarus pulex	52641	3
+Gasterosteus aculeatus	69293	3
+Geobacillus kaustophilus	1462	3
+Geobacillus thermodenitrificans	33940	3
+Gordonia alkanivorans	84096	3
+Gorilla gorilla	9593	3
+Granulicatella adiacens	46124	3
+Guillardia theta	55529	3
+Haematococcus lacustris	44745	3
+Heligmosomoides polygyrus		3
+Heterocephalus glaber	10181	3
+Human oral		3
+Hypocrea jecorina	431241	3
+Hypsibius exemplaris	2072580	3
+Ipomoea batatas	4120	3
+Ips typographus	55986	3
+Jatropha curcas	180498	3
+Lacticaseibacillus casei	1582	3
+Lacticaseibacillus rhamnosus	47715	3
+Lactobacillus delbrueckii	1584	3
+Lactobacillus johnsonii	33959	3
+Lactuca sativa	4236	3
+Latrodectus hesperus	256737	3
+Leishmania amazonensis	5659	3
+Lentinula edodes	5353	3
+Leptopilina heterotoma	63436	3
+Leptospira biflexa	172	3
+Ligilactobacillus murinus	1622	3
+Limosilactobacillus fermentum	1613	3
+Manduca sexta	7130	3
+Mangifera indica	29780	3
+Mariprofundus ferrooxydans	314344	3
+Megasphaera elsdenii		3
+Meriones unguiculatus	10047	3
+Mesembryanthemum crystallinum	3544	3
+Metarhizium robertsii	568076	3
+Methanocaldococcus jannaschii	2190	3
+Methanothermobacter marburgensis	145263	3
+Methanothermococcus thermolithotrophicus	2186	3
+Montipora capitata	46704	3
+Moraxella catarrhalis	480	3
+Morus alba	3498	3
+Mycolicibacterium smegmatis		3
+Mycoplasma bovis		3
+Mycoplasma mycoides	2102	3
+Myodes glareolus	447135	3
+Mytilus californianus	6549	3
+Naegleria gruberi	5762	3
+Naja melanoleuca	8643	3
+Nannochloropsis gaditana	72520	3
+Oceanibulbus indolifex		3
+Oceanicola granulosus		3
+Odocoileus virginianus	9874	3
+Onchocerca volvulus	6282	3
+Oncorhynchus tshawytscha	74940	3
+Opsanus beta	95145	3
+Paenibacillus amylolyticus	1451	3
+Panopea generosa	1049056	3
+Panthera spelaea	2770979	3
+Panthera tigris	9694	3
+Pasteurella multocida	747	3
+Persea americana	3435	3
+Phaeocystis antarctica	33657	3
+Phocaeicola massiliensis	204516	3
+Phytophthora capsici	4784	3
+Pimephales promelas	90988	3
+Pinus nigra	58042	3
+Pinus pinaster	71647	3
+Plasmodium knowlesi		3
+Pogona vitticeps	103695	3
+Polytomella parva	51329	3
+Populus nigra		3
+Postia placenta	104341	3
+Prevotella bryantii		3
+Prevotella intermedia		3
+Pristionchus pacificus	54126	3
+Procambarus virginalis	2065263	3
+Prunus avium	42229	3
+Python bivittatus	176946	3
+Rhodobacter sphaeroides		3
+Rhodococcus erythropolis	1833	3
+Rhodococcus opacus	37919	3
+Rhodospirillum rubrum	1085	3
+Rosa chinensis	74649	3
+Roseburia hominis	301301	3
+Roseovarius nubinhibens		3
+Rousettus aegyptiacus	9407	3
+Saccharopolyspora erythraea	405948	3
+Salvelinus namaycush	8040	3
+Sander lucioperca	283035	3
+Schistocephalus solidus	70667	3
+Schistosoma haematobium	6185	3
+Schmidtea mediterranea	79327	3
+Schwanniomyces etchellsii	28550	3
+Serratia plymuthica	82996	3
+Spongilla lacustris	6055	3
+Staphylococcus carnosus		3
+Staphylococcus saprophyticus	29385	3
+Steinernema carpocapsae	34508	3
+Stenotrophomonas rhizophila	216778	3
+Sterolibacterium denitrificans	157592	3
+Streptococcus oralis	1303	3
+Thalassiosira oceanica	159749	3
+Thermosynechococcus elongatus		3
+Trametes versicolor	5325	3
+Trichoderma atroviride	63577	3
+Trichoderma harzianum	5544	3
+Trichodesmium erythraeum		3
+Ursus spelaeus	39097	3
+Veillonella parvula	29466	3
+Vespa velutina	202808	3
+Vibrio natriegens	691	3
+Viscum album	3972	3
+Wolbachia endosymbiont		3
+Xanthomonas axonopodis		3
+Xanthomonas oryzae		3
+Xenopsylla cheopis	163159	3
+Yersinia pseudotuberculosis	633	3
+Abortiporus biennis	137743	2
+Acanthaster planci	133434	2
+Acanthochromis polyacanthus	80966	2
+Acanthoscurria geniculata	575412	2
+Achromobacter xylosoxidans	85698	2
+Acidiphilium cryptum	349163	2
+Acidithiobacillus ferrooxidans	920	2
+Actinidia chinensis	3625	2
+Actinomyces oris	544580	2
+Aedes albopictus	7160	2
+Aeromonas hydrophila		2
+Aeromonas salmonicida		2
+Aeropyrum pernix	56636	2
+Aggregatibacter aphrophilus	732	2
+Agrostis stolonifera	63632	2
+Ailuropoda melanoleuca	9646	2
+Alcaligenes faecalis	511	2
+Alces alces	9852	2
+Alexandrium pacificum	1565494	2
+Algoriphagus marincola		2
+Aliivibrio salmonicida		2
+Amaranthus tricolor	29722	2
+Amblyomma sculptum	1581419	2
+Ammotragus lervia	9899	2
+Amphiporus lactifloreus	187594	2
+Anacardium occidentale	171929	2
+Anaerococcus hydrogenalis		2
+Ananas comosus	4615	2
+Anastrepha ludens	28586	2
+Andrias davidianus	141262	2
+Angiostrongylus cantonensis	6313	2
+Angiostrongylus vasorum	321387	2
+Antidorcas marsupialis	59523	2
+Apilactobacillus kunkeei	148814	2
+Ardenna carneipes	1934105	2
+Artificial sequences	81077	2
+Ascoidea rubescens	54195	2
+Asparagopsis taxiformis	260499	2
+Aspergillus aculeatus		2
+Aspergillus brasiliensis	319629	2
+Aspergillus sydowii	75750	2
+Atta columbica	592321	2
+Azospirillum brasilense		2
+Azumapecten farreri	106299	2
+Babesia divergens	32595	2
+Babjeviella inositovora	45609	2
+Bacillus cytotoxicus	580165	2
+Bacillus megaterium	1404	2
+Bacillus methanolicus	1471	2
+Bacillus weihenstephanensis	86662	2
+Bacteroides finegoldii	338188	2
+Bartonella quintana	803	2
+Bathymodiolus azoricus	150808	2
+Bathymodiolus childressi	114452	2
+Bemisia tabaci	7038	2
+Bicyclus anynana	110368	2
+Bienertia sinuspersici	338654	2
+Bifidobacterium adolescentis	1680	2
+Bifidobacterium pseudolongum	1694	2
+Bigelowiella natans	227086	2
+Bison bonasus	9902	2
+Bos primigenius	9909	2
+Bothrops brazili	157546	2
+Brachylophosaurus canadensis	643745	2
+Brassica juncea	3707	2
+Brevibacterium casei	33889	2
+Buchnera aphidicola		2
+Burkholderia ubonensis		2
+Caballeronia jiangsuensis	1458357	2
+Caballeronia mineralivorans	2010198	2
+Cadophora malorum	108018	2
+Caldalkalibacillus thermarum		2
+Calliactis polypus	656064	2
+Campylobacter concisus	360104	2
+Candida dubliniensis	42374	2
+Candidatus endoriftia		2
+Candidatus methanoperedens	1392997	2
+Candidatus methylomirabilis	1170227	2
+Candidatus nitrospira		2
+Candidatus thioglobus		2
+Candidatus thiosymbion	1907535	2
+Capra ibex	72542	2
+Capsicum chinense	80379	2
+Carassius carassius	217509	2
+Carassius gibelio	101364	2
+Caretta caretta	8467	2
+Castanea mollissima	60419	2
+Castor canadensis	51338	2
+Cedrela fissilis	281395	2
+Cellvibrio gilvus	593907	2
+Centruroides vittatus	120091	2
+Cepaea nemoralis	28835	2
+Cerastes gasperettii	110202	2
+Ceratopteris richardii	49495	2
+Ceriporiopsis subvermispora	42742	2
+Chelonia mydas	8469	2
+Chlorocebus aethiops		2
+Chromera velia	505693	2
+Chrysoperla carnea	189513	2
+Ciona intestinalis	7719	2
+Ciona robusta	1774208	2
+Ciona savignyi	51511	2
+Cladocopium goreaui	2562237	2
+Clarias gariepinus	13013	2
+Clematis terniflora	231663	2
+Clonorchis sinensis	79923	2
+Clostridium cellulovorans	1493	2
+Clostridium ljungdahlii	1538	2
+Cocos nucifera	13894	2
+Colobanthus quitensis	552857	2
+Conus amadis	198732	2
+Conus betulinus	89764	2
+Conus frigidus	101755	2
+Conus lividus	89426	2
+Coprococcus comes		2
+Corchorus olitorius	93759	2
+Coturnix japonica	93934	2
+Crotalus atrox	8730	2
+Crunoecia irrorata	1876254	2
+Cryptococcus gattii		2
+Cucumis melo	3656	2
+Culex pipiens		2
+Cuniculiplasma divulgatum	1673428	2
+Curtobacterium pusillum	69373	2
+Cutibacterium acnes		2
+Cyanobacterium stanieri	102235	2
+Cyberlindnera jadinii	4903	2
+Cyperus rotundus	512623	2
+Cyprinodon variegatus	28743	2
+Daceton armigerum	253836	2
+Dama dama	30532	2
+Danaus plexippus	13037	2
+Debaryomyces hansenii	4959	2
+Delftia acidovorans	398578	2
+Dendroaspis angusticeps	8618	2
+Dendroaspis polylepis	8624	2
+Desmodus rotundus	9430	2
+Desulfobacterium autotrophicum		2
+Desulfovibrio ferrophilus	241368	2
+Dinoroseobacter shibae	398580	2
+Doryteuthis pealeii	1051067	2
+Drosophila simulans	7240	2
+Durusdinium trenchii	1381693	2
+Echis ocellatus	99586	2
+Edwardsiella tarda		2
+Ehrlichia ruminantium		2
+Eimeria tenella	5802	2
+Elizabethkingia anophelis	1117645	2
+Embiratermes neotenicus	1367269	2
+Enchytraeus crypticus	913645	2
+Enterobacter ludwigii	299767	2
+Erythrobacter flavus	192812	2
+Esox lucius	8010	2
+Eucalyptus globulus	34317	2
+Eucalyptus urophylla	99020	2
+Eudiplozoon nipponicum	116851	2
+Euprymna scolopes	6613	2
+Euscelidius variegatus	13064	2
+Falco peregrinus	8954	2
+Fervidobacterium islandicum	2423	2
+Fervidobacterium pennivorans	93466	2
+Fragilariopsis cylindrus	186039	2
+Francisella philomiragia	28110	2
+Fructobacillus tropaeoli	709323	2
+Fulmarus glacialis	30455	2
+Gardnerella vaginalis	2702	2
+Gazella dorcas	37751	2
+Gigantopelta aegis	1735272	2
+Glossina morsitans	7394	2
+Gluconacetobacter diazotrophicus		2
+Haemophilus haemolyticus	726	2
+Hafnia alvei	569	2
+Halimeda opuntia	118223	2
+Haliotis discus		2
+Haliotis laevigata	36097	2
+Halohasta litchfieldiae	1073996	2
+Helianthus tuberosus	4233	2
+Hemiscolopendra marginata	943146	2
+Herbaspirillum robiniae	2014887	2
+Heteractis magnifica	38281	2
+Hippopotamus amphibius	9833	2
+Hirundo rustica	43150	2
+Hymenolepis microstoma	85433	2
+Hypsizygus marmoreus	39966	2
+Ianthella basta	375146	2
+Ideonella sakaiensis	1547922	2
+Jaapia argillacea	202697	2
+Kitasatospora purpeofusca	67352	2
+Klebsormidium nitens	105231	2
+Kluyveromyces lactis	28985	2
+Knufia petricola	206542	2
+Kocuria rhizophila	72000	2
+Komagataeibacter europaeus	33995	2
+Lactobacillus crispatus	47770	2
+Lactobacillus hordei	468911	2
+Lactobacillus kefiri	33962	2
+Larimichthys crocea	215358	2
+Lasius niger	67767	2
+Lemna minor	4472	2
+Lens culinaris	3864	2
+Lepeophtheirus salmonis	72036	2
+Leptopilina boulardi	63433	2
+Lepus europaeus	9983	2
+Levilactobacillus brevis	1580	2
+Lichtheimia corymbifera		2
+Limnospira indica		2
+Lithobates catesbeianus	8400	2
+Lithobius forficatus	7552	2
+Litoditis marina	1654675	2
+Locusta migratoria	7004	2
+Lolium multiflorum	4521	2
+Lonicera japonica	105884	2
+Lotmaria passim	1620387	2
+Lotus japonicus	34305	2
+Loxodonta cyclotis	99490	2
+Lucilia cuprina	7375	2
+Lupinus angustifolius	3871	2
+Lupinus mutabilis	53232	2
+Lutra lutra	9657	2
+Lymnaea stagnalis	6523	2
+Macrophomina phaseolina	35725	2
+Madurella mycetomatis	100816	2
+Magnetospirillum gryphiswaldense	55518	2
+Malassezia sympodialis	76777	2
+Manis javanica	9974	2
+Maruca vitrata	497515	2
+Megaloceros giganteus	227166	2
+Meles meles	9662	2
+Mesocestoides corti	53468	2
+Methanothermobacter thermautotrophicus	145262	2
+Methanothrix soehngenii		2
+Methylomicrobium alcaliphilum	1091494	2
+Methylosinus trichosporium		2
+Meyerozyma guilliermondii	4929	2
+Microcebus murinus	30608	2
+Mirounga leonina	9715	2
+Momordica cochinchinensis	3674	2
+Moorella thermoacetica		2
+Morganella morganii	582	2
+Moringa oleifera	3735	2
+Musca domestica	7370	2
+Myceliophthora heterothallica	1149786	2
+Mycobacteroides abscessus		2
+Mycolicibacterium fortuitum		2
+Mycoplasma agalactiae	2110	2
+Mycoplasma capricolum	2095	2
+Mycoplasma feriruminatoris	1179777	2
+Mylodon darwinii	48784	2
+Myotis lucifugus	59463	2
+Myrmica ruginodis	34708	2
+Myxobolus honghuensis	1085956	2
+Myxobolus wulii	649408	2
+Naja annulifera	96794	2
+Naja haje	8639	2
+Naja katiensis	409859	2
+Naja nigricincta	409860	2
+Naja nivea	8655	2
+Naja oxiana	8657	2
+Naja pallida	8658	2
+Nanger dama	67940	2
+Necator americanus	51031	2
+Neosartorya fischeri	36630	2
+Nepenthes ampullaria	150949	2
+Nephotettix cincticeps	94400	2
+Nippostrongylus brasiliensis	81231006	2
+Nitrosomonas europaea		2
+Nitrosomonas ureae	44577	2
+Nitrosopumilus maritimus		2
+Nitrosospira multiformis	1231	2
+Nostoc flagelliforme	1306274	2
+Numida meleagris	8996	2
+Obama nungara	1826298	2
+Ochrobactrum pituitosum	571256	2
+Onchocerca ochengi	42157	2
+Ophiophagus hannah	8665	2
+Opisthorchis felineus	147828	2
+Opisthorchis viverrini	6198	2
+Orbicella faveolata	48498	2
+Oscillatoriaceae cyanobacterium	2664179	2
+Ovis canadensis		2
+Pachysolen tannophilus	4918	2
+Paenibacillus alvei	44250	2
+Papaver somniferum	3469	2
+Papio anubis		2
+Papio hamadryas	9557	2
+Parabacteroides merdae	46503	2
+Paraburkholderia xenovorans	36873	2
+Paralichthys olivaceus	8255	2
+Paramecium bursaria	74790	2
+Paramoeba perurans	437603	2
+Passiflora edulis	78168	2
+Paulinella chromatophora	39717	2
+Pelagibacter ubique	198252	2
+Pelea capreolus	59552	2
+Peniophora incarnata	55350	2
+Penium margaritaceum	102169	2
+Pennisetum americanum	4543	2
+Periconia digitata	1303443	2
+Periplaneta americana	6978	2
+Petunia integrifolia		2
+Phaeocystis globosa	33658	2
+Phaffia rhodozyma	264483	2
+Phoca vitulina	9720	2
+Phoneutria nigriventer	6918	2
+Photinus pyralis	7054	2
+Photorhabdus laumondii	2218628	2
+Phytophthora alni	299391	2
+Piaractus mesopotamicus	42528	2
+Pieris rapae	64459	2
+Pinctada fucata	50426	2
+Pinellia ternata	199225	2
+Piper nigrum	13216	2
+Plasmodium cynomolgi		2
+Pleuromamma xiphias	503034	2
+Pleurotus pulmonarius	28995	2
+Polyporus umbellatus		2
+Porites lobata	104759	2
+Porphyridium purpureum	35688	2
+Portulaca oleracea	46147	2
+Prevotella corporis	28128	2
+Prevotella ruminicola	264731	2
+Prorocentrum donghaiense	257771	2
+Proteus vulgaris	585	2
+Protopterus dolloi	27779	2
+Prototheca zopfii	3112	2
+Prunus dulcis	3755	2
+Prunus persica	3760	2
+Pseudoalteromonas distincta	77608	2
+Pseudomonas amygdali		2
+Pseudomonas taiwanensis	470150	2
+Pseudomonas umsongensis	198618	2
+Puccinia triticina	208348	2
+Pyrococcus abyssi	29292	2
+Pyropia haitanensis	1262161	2
+Quercus robur	38942	2
+Ralstonia eutropha		2
+Ralstonia pickettii	329	2
+Raphanus sativus	3726	2
+Renibacterium salmoninarum		2
+Rheum palmatum	137221	2
+Rhipicephalus pulchellus	72859	2
+Rhizoctonia solani		2
+Rhizophagus irregularis	588596	2
+Rhodothermus marinus	29549	2
+Rickettsia akari	786	2
+Rickettsia rickettsii	783	2
+Riemerella anatipestifer		2
+Riftia pachyptila	6426	2
+Robinia pseudoacacia	35938	2
+Rosa hybrid		2
+Roseburia inulinivorans		2
+Ruditapes decussatus	104385	2
+Ruminococcus bromii		2
+Saccharomyces boulardii	252598	2
+Saccharomyces uvarum	230603	2
+Saccharum officinarum	4547	2
+Salinibacter ruber		2
+Salmo trutta	8032	2
+Salvia hispanica	49212	2
+Sarcoptes scabiei	52283	2
+Sardina pilchardus	27697	2
+Schizophyllum commune	5334	2
+Schizosaccharomyces japonicus	4897	2
+Schlechtendalia chinensis	38111	2
+Sciurus carolinensis	30640	2
+Scolopendra morsitans	943129	2
+Scolopendra viridis	118503	2
+Scolopocryptops sexspinosus	118499	2
+Scyliorhinus canicula	7830	2
+Scylla paramamosain	85552	2
+Segatella copri	165179	2
+Sepioloidea lineolata	61742	2
+Serendipita indica	65672	2
+Shewanella baltica	62322	2
+Shinisaurus crocodilurus	52224	2
+Silurus glanis	94993	2
+Sinopodophyllum hexandrum	93608	2
+Skeletonema dohrnii	267566	2
+Solenopsis invicta	13686	2
+Spizellomyces punctatus	109760	2
+Spondylus gaederopus	235612	2
+Spongospora subterranea	70186	2
+Staphylococcus cohnii	29382	2
+Staphylococcus haemolyticus	1283	2
+Staphylococcus lugdunensis	28035	2
+Staphylococcus pseudintermedius	283734	2
+Staphylococcus xylosus	1288	2
+Stigmatella aurantiaca	378806	2
+Streptococcus dysgalactiae	1334	2
+Streptococcus equi		2
+Streptococcus salivarius	1304	2
+Streptococcus sanguinis		2
+Streptomyces albidoflavus	1886	2
+Streptomyces globisporus	1908	2
+Streptomyces griseorubens	66897	2
+Streptomyces rimosus	1927	2
+Strigomonas culicis	28005	2
+Strongylocentrotus purpuratus	7668	2
+Sulfolobus solfataricus	2287	2
+Sycon ciliatum	27933	2
+Sylvicapra grimmia	119562	2
+Syntrophomonas wolfei	863	2
+Syntrophus aciditrophicus	316277	2
+Taenia hydatigena	85431	2
+Taenia solium	6204	2
+Teleogryllus oceanicus	128161	2
+Tetranychus urticae	32264	2
+Tettigonia cantans	420850	2
+Thauera aromatica		2
+Thelohanellus kitauei	669202	2
+Thermoanaerobacter tengcongensis	273068	2
+Thermococcus gammatolerans	187878	2
+Thermococcus kodakarensis	311400	2
+Thermotoga maritima	2336	2
+Tremella fuciformis	64657	2
+Treponema denticola		2
+Tribolium castaneum	7070	2
+Trichinella pseudospiralis	6337	2
+Trichonephila clavipes	2585209	2
+Trichuris muris	70415	2
+Trifolium pratense	57577	2
+Trimeresurus erythrurus	109779	2
+Triticum durum	4567	2
+Triticum monococcum	4568	2
+Tropilaelaps mercedesae	418985	2
+Trypanosoma evansi	5697	2
+Trypanosoma rangeli	5698	2
+Tuber melanosporum		2
+Tupaia chinensis	246437	2
+Turnera joelii	329199	2
+Turnera subulata	218843	2
+Tuwongella immobilis	692036	2
+Unclassified pseudomonas	196821	2
+Ursus americanus	9643	2
+Ursus maritimus	29073	2
+Vairimorpha necatrix	6039	2
+Veillonella dispar	39778	2
+Vespa mandarinia	7446	2
+Vibrio alginolyticus	663	2
+Vibrio anguillarum	55601	2
+Vibrio atlanticus	693153	2
+Vibrio campbellii	338187	2
+Vibrio paraaemolytics		2
+Vibrio vulnificus		2
+Vigna unguiculata	3917	2
+Vipera ammodytes		2
+Vipera berus	31155	2
+Vitis riparia	96939	2
+Wolbachia pipientis		2
+Xanthomonas citri		2
+Xylocopa violacea	135666	2
+Yersinia entomophaga	935293	2
+Zymoseptoria tritici	336722	2
+Abelmoschus esculentus	455045	1
+Abiotrophia defectiva		1
+Abramis brama	38527	1
+Abyssorchomene distinctus	1603213	1
+Acacia confusa	3809	1
+Acanthamoeba genotype		1
+Acanthamoeba polyphaga	5757	1
+Acanthoscurria gomesiana	115339	1
+Acanthoscurria rondoniae	1211104	1
+Acaryochloris marina	329726	1
+Acesta excavata	428146	1
+Acetivibrio thermocellus		1
+Acetobacterium wieringae	52694	1
+Acetobacterium woodii	33952	1
+Acetomicrobium mobile	97477	1
+Acharia stimulea	691692	1
+Acholeplasma laidlawii	441768	1
+Acidianus brierleyi	41673	1
+Acididesulfobacillus acetoxydans	1561005	1
+Acidipropionibacterium acidipropionici	1748	1
+Acinetobacter baylyi	202950	1
+Acinetobacter junii		1
+Acinetobacter nosocomialis	106654	1
+Acinetobacter towneri	202956	1
+Acipenser gueldenstaedtii	7902	1
+Acipenser sturio	61674	1
+Acipenser transmontanus	7904	1
+Acomys cahirinus	10068	1
+Acrocephalus palustris	68475	1
+Acrocomia aculeata	169987	1
+Acromis sparsa	111205	1
+Acromyrmex echinatior	103372	1
+Acropora digitifera	70779	1
+Acropora palmata	6131	1
+Actinia fragacea	396334	1
+Actinidia deliciosa	3627	1
+Actinomycetospora chiangmaiensis		1
+Actinosynnema pretiosum	42197	1
+Addax nasomaculatus	59515	1
+Adineta vaga	104782	1
+Aeribacillus pallidus	33936	1
+Aerococcus urinae		1
+Aerococcus viridans	1377	1
+Aerodramus fuciphagus	46478	1
+Aeromonas bestiarum	105751	1
+Aeromonas jandaei	650	1
+Aeromonas rivuli	648794	1
+Aeromonas schubertii	652	1
+Aeromonas veronii		1
+Agkistrodon contortrix	8720	1
+Agkistrodon piscivorus	8715	1
+Agrostemma githago	39848	1
+Agrostis capillaris	204232	1
+Aiptasia pulchella	12924	1
+Albugo candida		1
+Albugo laibachii		1
+Alcanivorax borkumensis		1
+Alexandrium catenella	2925	1
+Algoriphagus machipongonensis	388413	1
+Aliarcobacter butzleri		1
+Alicycliphilus denitrificans	596153	1
+Alicyclobacillus acidoterrestris	1450	1
+Alisedimentitalea scapharcae	1524259	1
+Alligator mississippiensis	8496	1
+Allochromatium vinosum	572477	1
+Aloe vera	34199	1
+Alosa pseudoharengus	34774	1
+Alphitobius diaperinus	27448	1
+Alternaria alternata	5599	1
+Alternaria brassicae	29911	1
+Alternaria tomato	1187947	1
+Alytes obstetricans	8443	1
+Amaranthus caudatus	3567	1
+Amaranthus hypochondriacus	28502	1
+Amblyomma cajennense	34607	1
+Amblyrhynchus cristatus	51208	1
+Ambrosiozyma philentoma	43984	1
+Ambystoma mexicanum	8296	1
+Ammogarypus lawrencei	2588470	1
+Ammoxenus amphalodes	1688437	1
+Amphiroa fragilissima	35168	1
+Amphistegina lobifera	1929295	1
+Amphora coffeiformis	265554	1
+Ampulex compressa	860918	1
+Amycolatopsis balhimycina	208443	1
+Amycolatopsis mediterranei		1
+Anaeramoeba flamelloides	1746091	1
+Anaerostipes rhamnosivorans	1229621	1
+Anaerotignum neopropionicum		1
+Ancylostoma caninum	29170	1
+Andrographis paniculata	175694	1
+Andropogon gerardi	79824	1
+Anemonia sulcata	6108	1
+Angiostrongylus costaricensis	334426	1
+Angomonas deanei	59799	1
+Anncaliia algerae	723287	1
+Anneissia japonica	1529436	1
+Anochetus emarginatus	486636	1
+Anolis carolinensis	28377	1
+Anopheles albimanus	7167	1
+Anoxybacillus caldiproteolyticus	247480	1
+Anoxybacillus tepidamans	265948	1
+Anser anser	8843	1
+Antarctonemertes valida	1454941	1
+Antheraea assamensis	91021	1
+Antheraea pernyi	7119	1
+Antheraea yamamai	7121	1
+Anthoceros agrestis	41834	1
+Anthracocystis tumefaciens	249467	1
+Anticarsia gemmatalis	129554	1
+Antipathes griggi	639590	1
+Apium graveolens	4045	1
+Apostasia shenzhenica	1088818	1
+Apteronotus leptorhynchus	36674	1
+Aquifex aeolicus	63363	1
+Aquilaria sinensis	210372	1
+Arabidopsis arenosa	38785	1
+Arabidopsis lyrata	59689	1
+Araucaria angustifolia	56992	1
+Arbacia punctulata	7641	1
+Arbutus unedo	84005	1
+Architeuthis dux	256136	1
+Archivesica marissinica	2291877	1
+Arenicola marina	6344	1
+Argiope argentata	233271	1
+Argiope trifasciata	156845	1
+Argopecten irradians	31199	1
+Argulus foliaceus	509924	1
+Argyrosomus regius	172269	1
+Arion vulgaris	1028688	1
+Arma chinensis	763200	1
+Artibeus jamaicensis	9417	1
+Ascoidea asiatica	1301101	1
+Asobara japonica	554476	1
+Aspergillus carbonarius		1
+Aspergillus foetidus		1
+Aspergillus giganteus	5060	1
+Aspergillus lentulus	293939	1
+Aspergillus nidulans		1
+Aspergillus oerlinghausenensis	1774284	1
+Aspergillus parasiticus	5067	1
+Aspergillus puulaauensis	1220207	1
+Aspergillus transmontanensis	1034304	1
+Aspergillus tubingensis	5068	1
+Aspergillus uvarum	446911	1
+Aspergillus versicolor	46472	1
+Aspergillus wentii	5066	1
+Aspergillus zonatus	41063	1
+Astacus astacus	6715	1
+Asterina gibbosa	46515	1
+Aurantiochytrium limacinum		1
+Aureobasidium pullulans		1
+Auricularia cornea	1238391	1
+Auricularia fibrillifera	1748418	1
+Avena strigosa	38783	1
+Avicennia officinalis	1134458	1
+Avicularia avicularia	479442	1
+Axis axis	30531	1
+Babesia bigemina	5866	1
+Babesia canis		1
+Bacillus altitudinis	293387	1
+Bacillus atrophaeus		1
+Bacillus mojavensis	72360	1
+Bacillus mycoides		1
+Bacillus pseudomycoides		1
+Bacillus thermoproteolyticus	1427	1
+Bacillus toyonensis		1
+Bacterial mixed		1
+Bacteroides acidifaciens	85831	1
+Bacteroides caecimuris	1796613	1
+Bacteroides faecis		1
+Bacteroides intestinalis	329854	1
+Bacteroides stercoris		1
+Bacteroides xylanisolvens	371601	1
+Bacteroides zhangwenhongii	2650157	1
+Bactrocera dorsalis	27457	1
+Bactrocera minax	104690	1
+Balaena mysticetus	27602	1
+Barbus barbus		1
+Barnesiella intestinihominis		1
+Bartonella grahamii	33045	1
+Bathymodiolus thermophilus	12966	1
+Baylisascaris procyonis	6259	1
+Bertholletia excelsa	3645	1
+Betula pendula	3505	1
+Bifidobacterium breve		1
+Bifidobacterium kashiwanohense		1
+Bilophila wadsworthia		1
+Bison bison		1
+Bithynia siamensis		1
+Bitis gabonica	8694	1
+Bitis nasicornis	8695	1
+Bitis rhinoceros	715877	1
+Bjerkandera adusta	5331	1
+Blarina brevicauda	9387	1
+Blastococcus saxobsidens	138336	1
+Blastocystis hominis	12968	1
+Blattella germanica	6973	1
+Blautia obeum	40520	1
+Blomia tropicalis	40697	1
+Blumeria graminis		1
+Blumeria hordei		1
+Bodo saltans	75058	1
+Boiga irregularis	92519	1
+Boleophthalmus pectinirostris	150288	1
+Bordetella genomosp		1
+Boselaphus tragocamelus	9917	1
+Bothrocophias hyoprora	230469	1
+Bothrops alcatraz	320549	1
+Bothrops asper	8722	1
+Bothrops insularis	8723	1
+Bothrops jararacussu	8726	1
+Bothrops leucurus	157295	1
+Bothrops mattogrossensis	1171125	1
+Bothrops neuwiedi	95648	1
+Bothrops pubescens	1170827	1
+Bothrops taeniatus	106598	1
+Botryllus schlosseri	30301	1
+Botryococcus braunii	38881	1
+Botrytis cinerea	40559	1
+Braarudosphaera bigelowii	373042	1
+Brachionus plicatilis	10195	1
+Brachypelma boehmei	351120	1
+Brachyspira pilosicoli		1
+Bradypus variegatus	9355	1
+Bradyrhizobium diazoefficiens	1355477	1
+Bradysia hygida	35572	1
+Brassica carinata	52824	1
+Brassica nigra	3710	1
+Brenneria nigrifluens	55210	1
+Brevundimonas subvibrioides		1
+Brochothrix thermosphacta	2756	1
+Broussonetia papyrifera	172644	1
+Brucella canis		1
+Bubas bubalus	166340	1
+Buddenbrockia plumatellae	185687	1
+Budorcas taxicolor	37181	1
+Bufo gargarizans		1
+Bungarus caeruleus	132961	1
+Burkholderia ambifaria	152480	1
+Burkholderia dolosa		1
+Burkholderia mallei	13373	1
+Burkholderia sola	2843302	1
+Byblis filifolia	717966	1
+Cadophora luteo-olivacea	227289	1
+Caenorhabditis briggsae	6238	1
+Cafeteria roenbergensis	33653	1
+Cajanus cajan	3821	1
+Calloselasma rhodostoma	8717	1
+Callosobruchus maculatus	64391	1
+Calvadosia cruxmelitensis	1843192	1
+Camellia nitidissima	147926	1
+Camellia oleifera	385388	1
+Camelus bactrianus	9837	1
+Camponotus fellah	213863	1
+Campylobacter coli		1
+Campylobacter hepaticus	1813019	1
+Canavalia brasiliensis	61861	1
+Canavalia ensiformis	3823	1
+Cancer irroratus	6756	1
+Candida maltosa		1
+Candidatus brocadia		1
+Candidatus burkholderia		1
+Candidatus carsonella		1
+Candidatus electronema	1859129	1
+Candidatus endonucleobacter	1921933	1
+Candidatus ethanoperedens		1
+Candidatus formimonas		1
+Candidatus glomeribacter	224135	1
+Candidatus kentron		1
+Candidatus kinetoplastibacterium		1
+Candidatus margulisbacteria	1817808	1
+Candidatus methanomethylophilus		1
+Candidatus micrarchaeota	1801631	1
+Candidatus midichloriaceae	1328881	1
+Candidatus nitrosocaldus		1
+Candidatus nitrosotenuis		1
+Candidatus pelagibacter		1
+Candidatus profftella		1
+Candidatus riegeria	1068873	1
+Candidatus thiodiazotropha		1
+Candidatus thiodictyon		1
+Canis dirus	2562269	1
+Capitella teleta	283909	1
+Capra aegagrus	9923	1
+Capra nubiana	72543	1
+Capra pyrenaica	80419	1
+Capricornis sumatraensis	34865	1
+Capsella grandiflora	264402	1
+Capsella rubella	81985	1
+Capsicum baccatum	33114	1
+Capsicum frutescens	4073	1
+Carassius auratus	7957	1
+Carausius morosus	7022	1
+Carboxydothermus ferrireducens		1
+Carnobacterium divergens	2748	1
+Carnobacterium maltaromaticum	2751	1
+Carollia perspicillata	40233	1
+Carya illinoinensis	32201	1
+Cassida rubiginosa	294607	1
+Cassiopea andromeda	114796	1
+Cassiopea xamachana	12993	1
+Castanea sativa	21020	1
+Castanopsis fissa	167387	1
+Catalpa fargesii	71605	1
+Catharanthus roseus		1
+Cellana toreuma	42758	1
+Cellulomonas fimi	1708	1
+Cellulomonas hominis	156981	1
+Cellvibrio japonicus	498211	1
+Centella asiatica	48106	1
+Centruroides hentzi	88313	1
+Cephalotaxus hainanensis	191701	1
+Cerastes cerastes	8697	1
+Cerastoderma edule	55710	1
+Ceratocystis manginecans	929235	1
+Ceratonova shasta	60662	1
+Ceratotherium simum		1
+Cercospora armoraciae	1238170	1
+Cereibacter sphaeroides	1063	1
+Ceropegia sandersonii	141469	1
+Chaetoceros simplex	156587	1
+Chaetodon lunulatus	281677	1
+Chaetomium globosum	38033	1
+Chaetopelma olivaceum	1795686	1
+Channa argus	215402	1
+Channa striata	64152	1
+Chara australis	31298	1
+Chara braunii	69332	1
+Charidotella sexpunctata	111225	1
+Cheiracanthium punctorium	682790	1
+Chelidonium majus	71251	1
+Chelodina longicollis	44491	1
+Chelydra serpentina	8475	1
+Chelymorpha gressoria	325176	1
+Chenopodium giganteum	434242	1
+Chinchilla lanigera	34839	1
+Chitinophaga pinensis	79329	1
+Chiton stokesii	2483431	1
+Chlamydia pneumoniae	83558	1
+Chlorella sorokiniana	3076	1
+Chloris chloris		1
+Chlorobaculum tepidum		1
+Chlorobium tepidum	1097	1
+Chloromonas nivalis	201319	1
+Choloepus hoffmanni	9358	1
+Chromodoris quadricolor	76164	1
+Chroococcidiopsis thermalis		1
+Chrysemys picta	8479	1
+Chrysomallon squamiferum	216257	1
+Chrysoporthe cubensis	305400	1
+Cinchona pubescens	50278	1
+Cinclus cinclus	127875	1
+Cipangopaludina chinensis	527796	1
+Cistus creticus	191224	1
+Citeromyces matritensis	36909	1
+Citrullus lanatus	3654	1
+Citrus limon	2708	1
+Citrus reshni	171252	1
+Citrus wilsonii	475932	1
+Cladosporium herbarum	29918	1
+Clathria prolifera	1190602	1
+Clavibacter michiganensis		1
+Clavibacter nebraskensis		1
+Clematis chinensis	748693	1
+Cleome angustifolia	860688	1
+Cloning vector		1
+Clostridium acetobutylicum	1488	1
+Clostridium pasteurianum		1
+Clostridium saccharoperbutylacetonicum	36745	1
+Clostridium sporogenes	1509	1
+Clostridium thermocellum	637887	1
+Clusia major	180923	1
+Clusia minor	156471	1
+Clusia rosea	156476	1
+Coccidioides posadasii		1
+Coccinia grandis	387127	1
+Cochlearia danica	126279	1
+Coffea eugenioides	49369	1
+Coilia nasus	365059	1
+Colinus virginianus	9014	1
+Colletotrichum falcatum	129314	1
+Collimonas pratensis	279113	1
+Colobus guereza	33548	1
+Colpophyllia natans	242718	1
+Columba livia	8932	1
+Comana monomorpha	1555636	1
+Conchocele bisecta	1803738	1
+Coniochaeta ligniaria		1
+Connochaetes gnou	59528	1
+Conus caracteristicus	89440	1
+Conus inscriptus	257329	1
+Conus magus	6492	1
+Conus marmoreus	42752	1
+Conus striatus	6493	1
+Conus terebra	89453	1
+Conus textile	6494	1
+Conus virgo	89427	1
+Conus zonatus	754466	1
+Coprinopsis cinerea		1
+Coprococcus eutactus	33043	1
+Coprothermobacter proteolyticus	35786	1
+Corallium rubrum	142104	1
+Corallochytrium limacisporum	98351	1
+Cordyceps confragosa	1105325	1
+Cordyceps guangdongensis	475933	1
+Coriolopsis gallica	76126	1
+Cornu aspersum	6535	1
+Corucia zebrata	96731	1
+Corynebacterium pseudotuberculosis	1719	1
+Corynebacterium ulcerans		1
+Cosmos sulphureus	459758	1
+Cotesia glomerata	32391	1
+Cotesia typhae	2053667	1
+Craspedostauros australis	1486917	1
+Crassostrea ariakensis	94323	1
+Crassostrea nippona	121615	1
+Craterostigmus tasmanianus	60162	1
+Crenobia alpina	27898	1
+Creolimax fragrantissima	470921	1
+Cricetulus barabensis	329629	1
+Cricetus cricetus	10034	1
+Crithidia bombi	288676	1
+Crocodylus porosus	8502	1
+Cronobacter sakazakii	28141	1
+Crotalus adamanteus	8729	1
+Crotalus cerberus	36309	1
+Crotalus horridus	35024	1
+Crotalus vegrandis	184545	1
+Crotalus viridis	8739	1
+Cryptosporidium andersoni	117008	1
+Cucurbita maxima	3661	1
+Cucurbita pepo	3663	1
+Cuerna striata	320928	1
+Cuon alpinus	68730	1
+Cupriavidus basilensis	68895	1
+Cupriavidus pauculus	82633	1
+Cutibacterium granulosum		1
+Cyanea capillata	27804	1
+Cyanistes caeruleus	156563	1
+Cyanophora paradoxa	2762	1
+Cyclopes didactylus	84074	1
+Cyclotella cryptica	29204	1
+Cygnus cygnus	219595	1
+Cylindrospermopsis raciborskii		1
+Cynara cardunculus		1
+Cynoglossus semilaevis	244447	1
+Cyperus esculentus		1
+Cyphellophora europaea	293227	1
+Cyrtocarenum grajum	1380096	1
+Cystoisospora suis	483139	1
+Cytophaga hutchinsonii	985	1
+Daboia palaestinae	1170828	1
+Dactylopius opuntiae	701504	1
+Daktulosphaira vitifoliae	58002	1
+Dasypogon diadema	468822	1
+Datura stramonium	4076	1
+Daucus carota		1
+Debaryomyces fabryi	58627	1
+Dehalobacter restrictus	55583	1
+Dehalobacterium formicoaceticum	51515	1
+Deinagkistrodon acutus	36307	1
+Delonix regia	72433	1
+Dendroaspis jamesoni	8623	1
+Dendroaspis viridis	8621	1
+Dendrobaena veneta	332521	1
+Dendrobium officinale	142615	1
+Dendrocalamus latiflorus	257763	1
+Dendroctonus valens	77173	1
+Dermacentor reticulatus	57047	1
+Desis jiaxiangi	2789892	1
+Desmarestia dudresnayi	99931	1
+Desmarestia herbacea	1205903	1
+Desmodesmus subspicatus	104105	1
+Desmognathus ocoee	179530	1
+Desulfitobacterium hafniense		1
+Desulfobacula toluolica		1
+Desulfococcus multivorans		1
+Desulfofundulus australicus		1
+Desulfoluna spongiiphila	419481	1
+Desulfonema limicola		1
+Desulfonema magnum		1
+Desulfosarcina variabilis		1
+Desulfotomaculum kuznetsovii		1
+Desulfotomaculum reducens	349161	1
+Desulfovibrio alaskensis		1
+Desulfovibrio magneticus		1
+Desulfovibrio marinus	370038	1
+Desulfovibrio piger		1
+Desulfurella amilsii	1562698	1
+Dethiobacter alkaliphilus		1
+Diceros bicornis	9805	1
+Dichocoenia stokesii	1499105	1
+Dickeya dadantii		1
+Didelphis aurita	85694	1
+Didelphis virginiana	9267	1
+Dimocarpus longan	128017	1
+Dineutus assimilis	1720665	1
+Dineutus ciliatus	1241446	1
+Dineutus discolor	1241447	1
+Dineutus hornii	1564125	1
+Dineutus nigrior	1564128	1
+Dionaea muscipula	4362	1
+Dioscorea alata	55571	1
+Dioscorea oppositifolia	569628	1
+Diospyros kaki	35925	1
+Diplazium maximum	1392696	1
+Diploria labyrinthiformis	242715	1
+Dipodascus albidus	27315	1
+Dipsacus asperoides	180066	1
+Dirofilaria immitis	6287	1
+Dissulfuribacter thermophilus	1156395	1
+Diuraphis noxia	143948	1
+Dolichospermum circinale		1
+Dolichospermum flos-aquae		1
+Doratifera vulnerans	1372962	1
+Dorea formicigenerans	39486	1
+Dorea longicatena		1
+Dracocephalum grandiflorum	39295	1
+Dreissena rostriformis		1
+Drosophila americana	40366	1
+Drosophila erecta	7220	1
+Drosophila mauritiana	7226	1
+Drosophila montana	40370	1
+Drosophila novamexicana	47314	1
+Drosophila persimilis	7234	1
+Drosophila pseudoobscura	7237	1
+Drosophila subobscura	7241	1
+Drosophila willistoni	7260	1
+Dryopteris affinis		1
+Dugesia japonica	6161	1
+Dugong dugon	29137	1
+Dyscophus guineti	111069	1
+Dysgonomonas gadei	156974	1
+Dysosmobacter welbionis	2093857	1
+Echinicola pacifica	346377	1
+Echinococcus ortleppi	446560	1
+Echis leucogaster	504457	1
+Echis pyramidum	8700	1
+Ecrobia maritima	1928649	1
+Ecrobia ventrosa	1928650	1
+Edwardsiella piscicida	1263550	1
+Eggerthella lenta		1
+Ehrlichia muris	35795	1
+Eimeria acervulina	5801	1
+Eimeria necatrix	51315	1
+Eisenia fetida	6396	1
+Elaphodus cephalophus	109298	1
+Elizabethkingia meningoseptica	238	1
+Elymus sibiricus	52830	1
+Elysia crispata	231223	1
+Emergomyces africanus	1955775	1
+Encephalitozoon hellem	27973	1
+Enhydra lutris		1
+Enrichment culture	1566338	1
+Ensifer adhaerens	106592	1
+Entacmaea quadricolor	6118	1
+Enterobacter bugandensis	881260	1
+Enterocloster asparagiformis	333367	1
+Enterocloster bolteae		1
+Enterocloster citroniae	358743	1
+Enterocloster hominis	1917870	1
+Enterococcus mundtii		1
+Epichloe festucae		1
+Epinephelus aeneus	179536	1
+Epinephelus caninus	179534	1
+Epinephelus coioides	94232	1
+Epinephelus costae	309632	1
+Epinephelus fuscoguttatus		1
+Epinephelus lanceolatus	310571	1
+Epinephelus marginatus	179535	1
+Eptesicus fuscus	29078	1
+Equisetum arvense	3258	1
+Equus hydruntinus	379504	1
+Equus quagga		1
+Eremias argus	118841	1
+Eremochloa ophiuroides	866555	1
+Eremothecium gossypii		1
+Eriobotrya japonica	32224	1
+Erwinia carotovora	554	1
+Erysipelothrix rhusiopathiae	1648	1
+Erysiphe pisi	36044	1
+Erythrina fusca	556509	1
+Erythrina velutina	1076878	1
+Eryx colubrinus		1
+Eschrichtius robustus	9764	1
+Eubalaena glacialis	27606	1
+Eublepharis macularius	481883	1
+Eucalyptus camaldulensis	34316	1
+Eudorcas rufifrons	69304	1
+Eulimnogammarus vittatus	58370	1
+Eunicella cavolini	317547	1
+Eunicella singularis	317548	1
+Euphorbia characias	3991	1
+Eupolyphaga sinensis	367774	1
+Euroleon nostras	516507	1
+Euryarchaeota archaeon		1
+Eutrema salsugineum	72664	1
+Euzebya tangerina	591198	1
+Exaiptasia diaphana	2652724	1
+Exidia glandulosa		1
+Fabomonas tropica	1246791	1
+Faecalicatena fissicatena	290055	1
+Fagopyrum esculentum	3617	1
+Fasciola gigantica	46835	1
+Felis silvestris	9683	1
+Ferrimicrobium acidiphilum		1
+Fervidobacterium changbaicum	310769	1
+Fervidobacterium gondwanense		1
+Festuca arundinacea	4606	1
+Filifactor alocis	143361	1
+Filobasidium magnum	104409	1
+Flaveria ramosissima	41578	1
+Flaveria sonorensis	343904	1
+Foeniculum vulgare	48038	1
+Fomitiporia mediterranea	208960	1
+Fonsecaea pedrosoi		1
+Formosa agariphila		1
+Francisella hispaniensis	622488	1
+Francisella noatunensis		1
+Fructilactobacillus sanfranciscensis		1
+Fungal yeast		1
+Fusarium avenaceum	40199	1
+Fusarium culmorum	5516	1
+Fusarium equiseti	61235	1
+Fusarium fujikuroi		1
+Fusarium keratoplasticum	1328300	1
+Fusarium pseudograminearum	101028	1
+Fusarium venenatum	56646	1
+Fusarium virguliforme	232082	1
+Galdieria sulphuraria	130081	1
+Galemys pyrenaicus	202257	1
+Gammarus lacustris	52639	1
+Gammarus roeselii	1080772	1
+Ganoderma lingzhi	1233435	1
+Garcinia mangostana	58228	1
+Gazella subgutturosa	59529	1
+Gefionella okellyi	2853422	1
+Gemmatimonas phototrophica	1379270	1
+Geobacillus thermoleovorans	33941	1
+Geodermatophilus obscurus	526225	1
+Gigantidas haimaensis	2665993	1
+Ginglymostoma cirratum	7801	1
+Ginkgo biloba	3311	1
+Giraffa camelopardalis	9894	1
+Glaesserella parasuis		1
+Globicatella sanguinis	13076	1
+Gloeophyllum trabeum	104355	1
+Glycine soja	3848	1
+Gnathostoma spinigerum	75299	1
+Gordonia amicalis	89053	1
+Gordonia polyisoprenivorans	84595	1
+Gossypium robinsonii	3636	1
+Granulicatella elegans	137732	1
+Gryllodes sigillatus	13551	1
+Gulo gulo	48420	1
+Guyparkeria hydrothermalis	923	1
+Gynandropsis gynandra	190802	1
+Gyrodactylus kobayashii	89149	1
+Haberlea rhodopensis	121482	1
+Hadronyche cerberea	1107879	1
+Hadronyche infensa	153481	1
+Hadrurus spadix	141984	1
+Haemaphysalis flava	181088	1
+Haemaphysalis longicornis	44386	1
+Halanaerobium congolense	54121	1
+Haliangium ochraceum		1
+Halichoerus grypus	9711	1
+Halichondria panicea	6063	1
+Halictus scabiosae	115104	1
+Halisarca dujardinii	2583056	1
+Haloferax lucentense	2254	1
+Haloferax mediterranei		1
+Halorhodospira halophila	1053	1
+Halothiobacillus neapolitanus		1
+Halyomorpha halys	286706	1
+Hansenula polymorpha		1
+Harmonia axyridis	115357	1
+Hbv genotype		1
+Hediste diversicolor	126592	1
+Helcococcus kunzii	40091	1
+Helicobacter cinaedi		1
+Helicobacter hepaticus	32025	1
+Heliocidaris tuberculata	7635	1
+Heloderma horridum		1
+Heloderma suspectum		1
+Hemachatus haemachatus	8626	1
+Hemerocallis citrina	1249515	1
+Hemicentrotus pulcherrimus	7650	1
+Herbaspirillum seropedicae	964	1
+Heterobasidion annosum	13563	1
+Heterorhabditis bacteriophora	37862	1
+Heterorhabditis megidis	52065	1
+Heterosigma akashiwo	2829	1
+Hippoglossus hippoglossus	8267	1
+Hippoglossus stenolepis	195615	1
+Hipposideros armiger	186990	1
+Hippotragus niger	37189	1
+Hirudo medicinalis	6421	1
+Hirudo nipponia	42736	1
+Histoplasma ohiense	2902605	1
+Hoilungia hongkongensis	1964320	1
+Holcus lanatus	29679	1
+Homarus americanus	6706	1
+Hyaena hyaena	95912	1
+Hyalella azteca	294128	1
+Hyalomma anatolicum		1
+Hybanthus enneaspermus	212266	1
+Hydrodamalis gigas	63631	1
+Hydrogenophaga pseudoflava	47421	1
+Hydrolagus colliei	7873	1
+Hylobius abietis	201999	1
+Hyphomicrobium denitrificans		1
+Hypnale hypnale	44720	1
+Hypophthalmichthys molitrix	13095	1
+Hyposoter ebeninus	1045610	1
+Hypoxis hemerocallidea	862860	1
+Hypsiglena jani	509068	1
+Ictidomys tridecemlineatus		1
+Idas modiolaeformis	1417997	1
+Inquilinus limosus	171674	1
+Jaltomata herrerae	879936	1
+Janthinobacterium agaricidamnosum		1
+Janthinobacterium lividum	29581	1
+Jiangella gansuensis	281473	1
+Kalanchoe fedtschenkoi	63787	1
+Kingella kingae		1
+Klebsiella grimontii	2058152	1
+Klebsiella quasipneumoniae	1463165	1
+Kobus kob		1
+Kryptolebias marmoratus	37003	1
+Kuraishia capsulata	317047	1
+Lachancea thermotolerans	381046	1
+Lachancea waltii		1
+Lachesis muta	8752	1
+Lactic acid		1
+Lactiplantibacillus pentosus	1589	1
+Lactobacillus curvatus	28038	1
+Lactobacillus fermentum		1
+Lactobacillus gasseri	1596	1
+Lactobacillus iners	147802	1
+Lactobacillus kefiranofaciens	267818	1
+Lactobacillus mucosae		1
+Lactobacillus nagelii	82688	1
+Lactobacillus paracasei		1
+Lactobacillus paraplantarum	60520	1
+Lactobacillus reuteri		1
+Lactobacillus sakei	1599	1
+Lactobacillus suebicus	152335	1
+Lactococcus cremoris	1359	1
+Lagenaria siceraria	3668	1
+Lama glama	9844	1
+Lampona murina	1908323	1
+Lampyris noctiluca	41311	1
+Lanistes nyassanus	500758	1
+Laodelphax striatellus	195883	1
+Larinioides sclopetarius	280406	1
+Larix decidua	71402	1
+Lasiodiplodia theobromae	45133	1
+Lasiodora parahybana	268490	1
+Lasionycta albinuda	716714	1
+Lasmigona costata	52389	1
+Lathyrus aphaca	3854	1
+Lathyrus sativus	3860	1
+Laxus oneistus	74811	1
+Lecanicillium fungicola		1
+Leishmania chagasi	44271	1
+Leishmania guyanensis		1
+Leishmania tropica	5666	1
+Lentibacter algarum	576131	1
+Lentinus crinitus	5358	1
+Lepidium meyenii	153348	1
+Lepidochelys kempii	8472	1
+Leptonemertes chalicophora	980089	1
+Leptospermum scoparium	295139	1
+Leptospira borgpetersenii		1
+Leptotrombidium deliense	299467	1
+Lepus oiostolus	112018	1
+Lepyronia quadrangularis	295203	1
+Lethenteron camtschaticum	980415	1
+Leucoagaricus gongylophorus	79220	1
+Leuconostoc gelidum		1
+Leuconostoc lactis	1246	1
+Leucoraja erinacea	7782	1
+Leymus chinensis	52714	1
+Liberibacter endosymbiont		1
+Ligia oceanica	96856	1
+Ligula intestinalis	94845	1
+Limnobacter thiooxidans	131080	1
+Limnobaculum parvum	2172103	1
+Limnospira maxima	129910	1
+Limosilactobacillus reuteri	1598	1
+Lineus longissimus	88925	1
+Lineus sanguineus	187800	1
+Lingula anatina	7574	1
+Lingulodinium polyedrum	160621	1
+Liolophura japonica	13599	1
+Lipomyces starkeyi	29829	1
+Lithobates sylvaticus	45438	1
+Litomosoides sigmodontis	42156	1
+Litoricola marina	646532	1
+Litorilinea aerophila	1204385	1
+Lobaria pulmonaria	86794	1
+Lobelia burttii		1
+Lobomonas rostrata	1727150	1
+Lontra canadensis	76717	1
+Lota lota	69944	1
+Loxia curvirostra	64802	1
+Loxosceles intermedia	58218	1
+Lucinoma kazani	1548728	1
+Lupinus luteus	3873	1
+Luscinia megarhynchos	383689	1
+Lynx lynx	13125	1
+Lysiphlebus fabarum	75917	1
+Lytechinus variegatus	7654	1
+Macaca nemestrina	9545	1
+Macrobrachium nipponense	159736	1
+Macropus eugenii	9315	1
+Macropus giganteus	9317	1
+Macropus rufus	9321	1
+Macrostomum lignano	282301	1
+Macrovipera lebetina	8709	1
+Macrovipera schweizeri	110205	1
+Magallana hongkongensis	2653900	1
+Magnusiomyces capitatus	1095183	1
+Malaclemys terrapin	8485	1
+Malassezia furfur	55194	1
+Malassezia globosa	76773	1
+Malassezia pachydermatis	77020	1
+Malus baccata	106549	1
+Manica rubida	219785	1
+Manis pentadactyla	143292	1
+Mannheimia haemolytica		1
+Maribacter forsetii		1
+Marine sediment		1
+Marmota himalayana	93163	1
+Marmota monax	9995	1
+Marsilea mutica	167748	1
+Martes foina	9659	1
+Martes martes	29065	1
+Marthasterias glacialis	7609	1
+Mastigamoeba balamuthi		1
+Meandrina meandrites	51056	1
+Medicago tuberculata	1867346	1
+Megabalanus volcano	266495	1
+Megalopyge opercularis	1113279	1
+Meganema perideroedes	217219	1
+Megaponera analis	1885322	1
+Megoura viciae	112273	1
+Melioribacter roseus	1191523	1
+Meloidogyne incognita	6306	1
+Melopsittacus undulatus	13146	1
+Mentha spicata	29719	1
+Mesodinium rubrum	704171	1
+Mesoplasma florum		1
+Mesorhizobium huakuii	28104	1
+Mesorhizobium loti	381	1
+Mesotaenium endlicherianum	184485	1
+Metamycoplasma hominis	2098	1
+Metarhizium anisopliae	5530	1
+Methanobrevibacter cuticularis	47311	1
+Methanobrevibacter olleyae	294671	1
+Methanococcus voltae		1
+Methanoculleus marisnigri		1
+Methanomassiliicoccus luminyensis	1080712	1
+Methanosarcina acetivorans	2214	1
+Methanosarcinales archaeon		1
+Methanospirillum stamsii	1277351	1
+Methanotrophic bacterial		1
+Methanotrophic endosymbiont		1
+Methermicoccus shengliensis		1
+Methylobacillus flagellatus		1
+Methylocapsa palsarum	1612308	1
+Methylocystis rosea		1
+Methylohalobius crimeensis		1
+Methylomicrobium album		1
+Methylomonas denitrificans	1538553	1
+Methylophaga thiooxydans		1
+Methylorubrum extorquens	408	1
+Metopolophium dirhodum	44670	1
+Microbacterium ginsengisoli	400772	1
+Microchaete diplosiphon		1
+Microplitis mediator	375433	1
+Microvirga ossetica	1882682	1
+Micrurus fulvius	8637	1
+Micrurus tener	1114301	1
+Millepora complanata	544496	1
+Millerozyma acaciae	28986	1
+Minona ileanae	60013	1
+Mizuhopecten yessoensis	6573	1
+Mnemiopsis leidyi	27923	1
+Modestobacter marinus	1144889	1
+Modiolus kurilensis	1647520	1
+Monascus purpureus	5098	1
+Moneuplotes crassus	5936	1
+Moniliella spathulata	64620	1
+Monilinia laxa	61186	1
+Monodelphis domestica	13616	1
+Montastraea cavernosa	63558	1
+Moraxella bovis	476	1
+Moraxella osloensis	34062	1
+Morchella importuna	1174673	1
+Mortierella elongata		1
+Moschus moschiferus	68415	1
+Mrakia psychrophila	72568	1
+Mucidula mucida	139077	1
+Mucor irregularis		1
+Mucuna sempervirens	690556	1
+Musa aab		1
+Musa abb		1
+Mustela nigripes	77151	1
+Mycobacterium intracellulare		1
+Mycobacterium kansasii		1
+Mycobacterium paratuberculosis	262316	1
+Mycobacterium xenopi		1
+Mycoplasma genitalium	2097	1
+Mycoplasma hominis		1
+Mycoplasma suis	708248	1
+Mycoplasmoides genitalium		1
+Mycoplasmopsis bovis	28903	1
+Myotis ricketti	203696	1
+Myoxocephalus thompsonii	304292	1
+Myrmica rubra	106198	1
+Myrsine coriacea	883796	1
+Mytilus coruscus	42192	1
+Myxobilatus gasterostei	244704	1
+Naemorhedus goral	34871	1
+Naja anchietae	263737	1
+Naja kaouthia	8649	1
+Naja mandalayensis	96795	1
+Naja nubiae	186441	1
+Naja sagittifera	195058	1
+Naja senegalensis	862238	1
+Naja subfulva	2483192	1
+Nakazawaea peltata	1538182	1
+Nakazawaea wickerhamii	1538186	1
+Nannochloropsis oculata	43925	1
+Nannospalax galili	1026970	1
+Nanohaloarchaea archaeon	2594798	1
+Nanorana parkeri	125878	1
+Nasonia vitripennis	7425	1
+Nemopilema nomurai	321803	1
+Neocapritermes taracua	377960	1
+Neoponera apicalis	2320211	1
+Neoponera goeldii	3057131	1
+Neoponera inversa	264722	1
+Neoseiulus barkeri	573039	1
+Neotibicen lyricen	1699729	1
+Nepenthes alata	4376	1
+Nepenthes rafflesiana	150990	1
+Nepenthes ventricosa		1
+Nepeta mussinii	213401	1
+Nephila clavipes	6915	1
+Nephilengys cruentata	450950	1
+Neptuniibacter caesariensis	207954	1
+Nerodia clarkii	1042986	1
+Nesocodon mauritianus	519296	1
+Nevskia ramosa	64002	1
+Nezara viridula	85310	1
+Nicotiana africana	200302	1
+Nicotiana alata	4087	1
+Nicotiana benavidesii	118691	1
+Nicotiana bonariensis	118694	1
+Nicotiana clevelandii	81866	1
+Nicotiana forgetiana	118696	1
+Nicotiana glauca	4090	1
+Nicotiana glutinosa	35889	1
+Nicotiana gossei	118698	1
+Nicotiana langsdorffii	118700	1
+Nicotiana longiflora	118702	1
+Nicotiana maritima	200308	1
+Nicotiana noctiflora	118705	1
+Nicotiana paniculata	62141	1
+Nicotiana plumbaginifolia	4092	1
+Nicotiana quadrivalvis	278839	1
+Nicotiana repanda	76336	1
+Nicotiana rustica	4093	1
+Nicotiana sylvestris	4096	1
+Nigella sativa	555479	1
+Niphotrichum canescens	95767	1
+Nitrobacter winogradskyi		1
+Nitrosophilus labii	2706014	1
+Nitrospira marina		1
+Nitrospira moscoviensis	42253	1
+Nitrospirillum amazonense		1
+Nocardiopsis dassonvillei	2014	1
+Nocardiopsis valliformis	239974	1
+Nosema apis	35231	1
+Nosema ceranae	40302	1
+Nosema spodopterae	231490	1
+Nothrotheriops shastensis	136416	1
+Novymonas esmeraldas	1808958	1
+Nymphicus hollandicus	13180	1
+Obba rivulosa	1052685	1
+Ochlerotatus triseriatus	7162	1
+Ochotona cansus	130821	1
+Ochrobactrum anthropi		1
+Ochrogaster lunifer	319761	1
+Octopus berrima	264561	1
+Octopus variabilis	158018	1
+Oculina patagonica	130080	1
+Odontomachus haematodus	219798	1
+Odontomachus hastatus	486644	1
+Odontomachus mayi	219799	1
+Odontomachus scalptus	613463	1
+Odontotaenius disjunctus	295546	1
+Oecophyllibacter saccharovorans	2558360	1
+Oenococcus oeni	1247	1
+Oenothera elata	44456	1
+Oenothera glazioviana	482428	1
+Ogataea polymorpha	460523	1
+Oleispira antarctica	188908	1
+Olindias sambaquiensis	497392	1
+Onchocerca lupi	153009	1
+Oncorhynchus gorbuscha	8017	1
+Oncorhynchus kisutch	8019	1
+Onygena corvina	180788	1
+Ooperipatellus viridimaculatus	123606	1
+Oophaga sylvatica	152496	1
+Opecarcinus crescentus	2790513	1
+Ophrys exaltata		1
+Ophrys garganica	145943	1
+Ophrys sphegodes	145953	1
+Orectochilus villosus	107782	1
+Ornithodoros erraticus	265619	1
+Ornithorhynchus anatinus	9258	1
+Orycteropus afer	9818	1
+Oryx dammah	59534	1
+Oryza australiensis	4532	1
+Oryza barthii	65489	1
+Oryza longistaminata	4528	1
+Ostrinia furnacalis	93504	1
+Otocolobus manul	61408	1
+Owenia fusiformis	6347	1
+Oxalobacter formigenes	847	1
+Oxytricha granulifera	5947	1
+Pachycephala philippinensis	449367	1
+Pachycondyla commutata	613619	1
+Paenarthrobacter ilicis	43665	1
+Paenarthrobacter nicotinovorans	29320	1
+Paenibacillus catalpae	1045775	1
+Paenibacillus pabuli	1472	1
+Paenibacillus taichungensis	484184	1
+Paeniclostridium sordellii		1
+Pagrus major	143350	1
+Palaemon carinicauda	392227	1
+Palaemon serratus	645159	1
+Palleniella intestinalis	2736291	1
+Panax japonicus	44685	1
+Panax notoginseng	44586	1
+Pandalus borealis	6703	1
+Pandanus amaryllifolius	260201	1
+Pangasianodon hypophthalmus	310915	1
+Panthera onca	9690	1
+Panthera pardus	9691	1
+Panthera uncia	29064	1
+Pantoea agglomerans		1
+Parabacteroides distasonis	823	1
+Parabacteroides johnsonii		1
+Paraburkholderia kururiensis		1
+Paradendryphiella salina	179392	1
+Parageobacillus thermantarcticus	186116	1
+Parageobacillus thermoglucosidasius		1
+Parageobacillus toebii	153151	1
+Parahyaena brunnea	172271	1
+Paralvinella hessleri	36111	1
+Paramecium triaurelia	44031	1
+Parasteatoda tepidariorum	114398	1
+Paratrimastix pyriformis	342808	1
+Parhyale hawaiensis	317513	1
+Passer domesticus		1
+Passer hispaniolensis	56115	1
+Paulownia fortunei	586722	1
+Pectobacterium atrosepticum	29471	1
+Pectobacterium zantedeschiae	2034769	1
+Pediculus humanus		1
+Pelagomonas calceolata	35677	1
+Pelodiscus sinensis	13735	1
+Penicillium rubens	1108849	1
+Penicillium verrucosum	60171	1
+Pepper phytoplasma	564933	1
+Perca fluviatilis	8168	1
+Perkinsus marinus	31276	1
+Perna canaliculus	38949	1
+Perna perna	94826	1
+Perna viridis	73031	1
+Peromyscus eremicus	42410	1
+Peromyscus leucopus	10041	1
+Persicaria minor	488003	1
+Peterozyma xylosa	1337056	1
+Petromyzon marinus	7757	1
+Petunia hybrid		1
+Phacochoerus aethiopicus	85517	1
+Phaedon cochleariae	80249	1
+Phaeobacter piscinae	1580596	1
+Phalaenopsis amabilis	148545	1
+Phasianus colchicus	9054	1
+Pheucticus melanocephalus	371919	1
+Phialocephala scopiformis	149040	1
+Phialophora verrucosa	39412	1
+Philaenus spumarius	36667	1
+Philodryas patagoniensis	120310	1
+Phlebiopsis gigantea		1
+Phlebotomus papatasi	29031	1
+Phleum pratense	15957	1
+Phoca largha	39090	1
+Phocaeicola dorei		1
+Phoenix dactylifera	42345	1
+Phorcus turbinatus	43341	1
+Phormidium rubidum		1
+Photobacterium carnosum	2023717	1
+Photobacterium damselae	38293	1
+Photobacterium galatheae	1654360	1
+Photobacterium phosphoreum	659	1
+Photorhabdus luminescens	29488	1
+Phragmites australis	29695	1
+Phycis phycis	349666	1
+Phyllorhiza punctata	493932	1
+Phylloscopus collybita	48150	1
+Phyllostachys edulis	38705	1
+Physalia utriculus	3570232	1
+Physalis angulata	113208	1
+Physeter catodon	9755	1
+Phytomonas serpens	5707	1
+Phytophthora cactorum	29920	1
+Phytophthora cinnamomi	4785	1
+Phytophthora nicotianae	4792	1
+Phytophthora palmivora	4796	1
+Phytophthora pisi	1131323	1
+Picea asperata	162306	1
+Picea likiangensis		1
+Pichia kluyveri	36015	1
+Picocystis salinarum	88271	1
+Picrophilus torridus	82076	1
+Picrorhiza kurrooa	195120	1
+Pieris brassicae	7116	1
+Pila pesmei	2599143	1
+Pinctada martensii	206411	1
+Pinctada maxima	104660	1
+Pinus fenzeliana	252739	1
+Pinus massoniana		1
+Pinus sylvestris	3349	1
+Pinus taeda	3352	1
+Piscirickettsia salmonis		1
+Pisolithus tinctorius		1
+Pistacia vera	55513	1
+Pituophis melanoleucus	8595	1
+Planctopirus limnophila		1
+Planococcus halocryophilus		1
+Planoprotostelium fungivorum	1890364	1
+Planorbella pilsbryi	2823525	1
+Plasmodium coatneyi	208452	1
+Platycladus orientalis	58046	1
+Platycodon grandiflorus	94286	1
+Platynereis dumerilii	6359	1
+Plethodon shermani	263671	1
+Pleurotus eryngii		1
+Plukenetia volubilis	316893	1
+Pochonia chlamydosporia	280754	1
+Pocillopora acuta	1491507	1
+Pocillopora damicornis		1
+Pocillopora verrucosa	203993	1
+Pogonomyrmex californicus	144036	1
+Pogostemon cablin	28511	1
+Polaribacter marinivivus	1524260	1
+Polynucleobacter asymbioticus	576611	1
+Polypodium hydriforme	43186	1
+Pomacea maculata	1245466	1
+Pongo abelii	9601	1
+Populus cathayana	688333	1
+Populus deltoides	3696	1
+Populus tomentosa	118781	1
+Populus yunnanensis	242124	1
+Porcellio scaber	64697	1
+Porites pukoensis	627025	1
+Porphyra purpurea	2787	1
+Potamochoerus porcus	273791	1
+Potentilla saundersiana	667282	1
+Poterioochromonas malhamensis	88167	1
+Priestia aryabhattai	412384	1
+Priestia megaterium		1
+Procapra picticaudata	59540	1
+Procavia capensis	9813	1
+Prodigiosinella confusarubida	104623	1
+Promicromonospora sukumoe	88382	1
+Prorocentrum cordatum	2364126	1
+Proteles cristata	9680	1
+Proteus penneri	102862	1
+Provespa barthelemyi	743389	1
+Providencia rettgeri	587	1
+Providencia stuartii	588	1
+Prunus armeniaca	36596	1
+Prunus domestica	3758	1
+Prymnesium parvum	97485	1
+Pseudoalteromonas flavipulchra		1
+Pseudoalteromonas haloplanktis	228	1
+Pseudoalteromonas phenolica	161398	1
+Pseudoalteromonas prydzensis		1
+Pseudoalteromonas rubra	43658	1
+Pseudococcus longispinus	13233	1
+Pseudodiploria clivosa	1917265	1
+Pseudodiploria strigosa	1428006	1
+Pseudois schaeferi	112503	1
+Pseudoliparis swirei	2059687	1
+Pseudomonas brenneri	129817	1
+Pseudomonas canadensis	915099	1
+Pseudomonas chlororaphis	587753	1
+Pseudomonas citronellolis	53408	1
+Pseudomonas composti	658457	1
+Pseudomonas denitrificans	43306	1
+Pseudomonas fragi	296	1
+Pseudomonas jessenii	77298	1
+Pseudomonas lundensis	86185	1
+Pseudomonas oleovorans	301	1
+Pseudomonas plecoglossicida		1
+Pseudomonas protegens		1
+Pseudomonas psychrotolerans	237610	1
+Pseudomonas weihenstephanensis	1608994	1
+Pseudomonas zeshuii	1076620	1
+Pseudomyrmex gracilis	219809	1
+Pseudomyrmex penetrator	621823	1
+Pseudomyrmex termitarius	219808	1
+Pseudomyrmex viduus	292178	1
+Pseudonaja aspidorhyncha	2929635	1
+Pseudonaja modesta	340912	1
+Pseudonaja textilis	8673	1
+Pseudonocardia ammonioxydans	260086	1
+Pseudonocardia mangrovi	2283313	1
+Pseudoramibacter alactolyticus	113287	1
+Pseudoregma bambucicola	39655	1
+Pseudosulfitobacter pseudonitzschiae	1402135	1
+Pseudoteredinibacter isoporae	570281	1
+Pseudoxanthomonas suwonensis		1
+Psidium cattleyanum	375274	1
+Psidium guajava	120290	1
+Psychroflexus torquis	313595	1
+Psylliodes chrysocephala	2598218	1
+Pteria penguin	113549	1
+Pteris cretica		1
+Pteromalus puparum	32389	1
+Pteropus rodricensis	77216	1
+Puccinellia tenuiflora	240906	1
+Pundamilia nyererei	303518	1
+Punica granatum	22663	1
+Pusa sibirica	9719	1
+Pygoscelis adeliae	9238	1
+Pyrobaculum calidifontis	181486	1
+Pyrocystis lunula	2972	1
+Pyrodictium delaneyi	1273541	1
+Pyropia yezoensis	2788	1
+Pyrus pyrifolia	3767	1
+Pythium oligandrum	41045	1
+Python molurus	51750	1
+Quercus petraea	38865	1
+Quercus variabilis	103481	1
+Radix auricularia	52793	1
+Rahnella aquatilis	34038	1
+Ralstonia pseudosolanacearum	1310165	1
+Raoultella ornithinolytica	54291	1
+Raoultella planticola	575	1
+Rapana venosa	55521	1
+Rasamsonia emersonii	68825	1
+Rathayibacter toxicus	145458	1
+Rauvolfia tetraphylla	545371	1
+Rehmannia glutinosa	99300	1
+Reynoutria japonica	488216	1
+Rhamdia quelen	162147	1
+Rhinoceros unicornis	9809	1
+Rhinocladiella similis	319420	1
+Rhipicephalus sanguineus		1
+Rhizobium etli		1
+Rhizobium loti	266835	1
+Rhizobium tropici		1
+Rhizopus arrhizus	64495	1
+Rhizopus delemar	936053	1
+Rhodnius colombiensis	162360	1
+Rhododendron hainanense	488668	1
+Rhodomicrobium vannielii		1
+Rhodotorula glutinis	5535	1
+Rhodotorula mucilaginosa	5537	1
+Rhynchocyon petersi	320637	1
+Rhyparobia maderae	36963	1
+Rhytidoponera metallica	148364	1
+Rickettsia conorii	272944	1
+Rickettsia massiliae	416276	1
+Rickettsia raoultii	369822	1
+Rickettsia slovaca	941638	1
+Riptortus pedestris	329032	1
+Roseomonas mucosa	207340	1
+Rubrivivax benzoatilyticus		1
+Rubus chingii		1
+Rudbeckia hirta	52299	1
+Ruditapes philippinarum	129788	1
+Ruminiclostridium thermocellum	1515	1
+Rupicapra pyrenaica	72545	1
+Rupicapra rupicapra	34869	1
+Russula atropurpurea	152952	1
+Saccharina japonica	88149	1
+Saccharomyces kudriavzevii		1
+Saccharomyces mikatae		1
+Saccharomyces pastorianus	27292	1
+Saccharomycopsis fibuligera	4944	1
+Saccharomycopsis malanga	44092	1
+Saccharomycopsis schoenii	44080	1
+Saccharum spontaneum	62335	1
+Saccostrea glomerata	157728	1
+Saiga tatarica	34875	1
+Saimiri boliviensis		1
+Salicornia bigelovii	46105	1
+Salix viminalis	40686	1
+Salpingoeca rosetta	946362	1
+Salvelinus alpinus	8036	1
+Salvia dominica	1520022	1
+Samia ricini	63990	1
+Santalum album	35974	1
+Saprolegnia parasitica	101203	1
+Sarracenia purpurea		1
+Saturnispora dispora	29835	1
+Scaphoideus titanus	376741	1
+Scedosporium boydii	5597	1
+Schaalia odontolytica	1660	1
+Scheffersomyces stipitis	4924	1
+Schizocladia ischiensis	196139	1
+Sclerotinia sclerotiorum	5180	1
+Scolopendra alternans	1329349	1
+Scolopendra polymorpha	109757	1
+Scophthalmus rhombus	65125	1
+Scorpaena plumieri	274700	1
+Scutigera coleoptrata	29022	1
+Scytosiphon promiscuus	1403536	1
+Sedum plumbizincicola	1532924	1
+Selaginella moellendorffii	88036	1
+Selenomonas sputigena		1
+Sepia officinalis	6610	1
+Sepiadarium austrinum	279093	1
+Serendipita vermifera		1
+Serilophus lunatus	239386	1
+Seriola dumerili	41447	1
+Serpula lacrymans	85982	1
+Serratia ureilytica	300181	1
+Sesbania grandiflora	206309	1
+Setaria viridis	4556	1
+Shewanella putrefaciens		1
+Sicarius thomisoides	2599095	1
+Silene conica	39875	1
+Simmondsia chinensis	3999	1
+Simplicispira hankyongi	2315688	1
+Simulium damnosum		1
+Siniperca chuatsi	119488	1
+Sinorhizobium americanum		1
+Sinorhizobium fredii		1
+Siphonaria pectinata	57642	1
+Sipunculus nudus	6446	1
+Sistrurus catenatus	8756	1
+Sistrurus miliarius		1
+Sitobion avenae	44664	1
+Skeletonema marinoi	267567	1
+Sludge granule		1
+Sodalis glossinidius	63612	1
+Solanum melongena	4111	1
+Solanum pimpinellifolium	4084	1
+Solea senegalensis	28829	1
+Solenopsis saevissima	176597	1
+Solidesulfovibrio carbinolicus	296842	1
+Sophora alopecuroides	200492	1
+Sorangium cellulosum	448385	1
+Sorbus aucuparia	36599	1
+Sorex araneus	42254	1
+Sorghastrum nutans	79857	1
+Spheniscus demersus	92683	1
+Sphingobium chlorophenolicum	46429	1
+Sphingobium indicum		1
+Sphingomonas yabuuchiae	172044	1
+Sphingopyxis granuli	267128	1
+Spirodela polyrhiza	29656	1
+Spirometra erinaceieuropaei	99802	1
+Spironucleus salmonicida	348837	1
+Spiroplasma citri	2133	1
+Spodoptera exigua	7107	1
+Spodoptera littoralis	7109	1
+Sporisorium scitamineum	49012	1
+Sporocytophaga myxococcoides	153721	1
+Spotted fever		1
+Spraguea lophii		1
+Squalius carolitertii	273620	1
+Squalius torgalensis	335925	1
+Squalus acanthias	7797	1
+Staphylococcus equorum	246432	1
+Staphylococcus pasteuri	45972	1
+Staphylococcus schleiferi	1295	1
+Staphylococcus warneri	1292	1
+Stappia stellulata		1
+Starmerella bombicola	75736	1
+Stegodyphus mimosarum	407821	1
+Stenamma debile	625351	1
+Stenocereus stellatus	223074	1
+Stenotrophomonas bentonitica	1450134	1
+Stichodactyla haddoni	475174	1
+Stichopathes spiessi	44171	1
+Stramonita haemastoma	134471	1
+Strawberry leafy		1
+Streptantibioticus cattleyicolor	29303	1
+Streptococcus parasanguinis	1318	1
+Streptomyces avidinii	1895	1
+Streptomyces clavuligerus	1901	1
+Streptomyces filamentosus		1
+Streptomyces formicae	1616117	1
+Streptomyces inhibens	2293571	1
+Streptomyces iranensis	576784	1
+Streptomyces lincolnensis	1915	1
+Streptomyces mirabilis	68239	1
+Streptomyces peucetius		1
+Streptomyces scabiei		1
+Striga hermonthica	68872	1
+Strigamia maritima	126957	1
+Strix varia	57075	1
+Strongyloides stercoralis	6248	1
+Strongyloides venezuelensis	75913	1
+Sturnus vulgaris	9172	1
+Styela clava	7725	1
+Sulfitobacter indolifex	225422	1
+Sulfurimonas denitrificans	39766	1
+Sulfurospirillum cavolei	366522	1
+Sulfurospirillum halorespirans		1
+Suncus murinus	9378	1
+Symbiodinium microadriaticum	2951	1
+Synechococcales cyanobacterium		1
+Synechocystis salina		1
+Syntrophobacter fumaroxidans		1
+Tabanus autumnalis	2719099	1
+Tachaea chinensis	1862870	1
+Tagetes erecta	13708	1
+Taiwanofungus camphoratus	196114	1
+Takifugu fasciatus	301270	1
+Takifugu obscurus	309541	1
+Takifugu rubripes	31033	1
+Takydromus septentrionalis	80462	1
+Takydromus sexlineatus	118848	1
+Takydromus wolteri	235402	1
+Talaromyces funiculosus		1
+Tamias striatus	45474	1
+Tannerella forsythia	28112	1
+Tapirus terrestris	9801	1
+Taraxacum mongolicum	90037	1
+Tarenaya hassleriana	28532	1
+Tausonia pullulans	82525	1
+Taxillus chinensis	227909	1
+Taxodium distichum		1
+Temnothorax nylanderi	102681	1
+Tenacibaculum dicentrarchi	669041	1
+Tenacibaculum maritimum	107401	1
+Tepidanaerobacter acetatoxydans	499229	1
+Tepidimicrobium xylanilyticum	1123352	1
+Tetramorium bicarinatum	219812	1
+Tetranychus evansi	178897	1
+Tetraponera aethiops	219813	1
+Tetraponera rufonigra	28640	1
+Tetraselmis chuii	63592	1
+Tetraselmis suecica	270643	1
+Tetrasphaera elongata		1
+Tetratrichomonas gallinarum	5730	1
+Tetropium castaneum	256648	1
+Thalassolituus oleivorans		1
+Theba pisana	145622	1
+Thecamonas trahens	529818	1
+Theileria parva	5875	1
+Theocolax elegans	1462594	1
+Thermoanaerobacter pseudethanolicus	496866	1
+Thermococcus thioreducens	277988	1
+Thermodesulfobium acidiphilum	1794699	1
+Thermoplasma volcanium		1
+Thermothelomyces thermophila		1
+Thermothielavioides terrestris	2587410	1
+Thermus brevis	2862456	1
+Thiobacillus denitrificans		1
+Thiotrophic endosymbiont		1
+Thlaspi arvense	13288	1
+Thunnus albacares	8236	1
+Thunnus maccoyii	8240	1
+Thymallus thymallus	36185	1
+Tibellus oblongus	336685	1
+Tilletia caries	13290	1
+Tilletia controversa	13291	1
+Tilletia indica	43049	1
+Tilletia laevis	157183	1
+Tinca tinca	27717	1
+Tortispora caseinolytica	51930	1
+Tradescantia spathacea	428268	1
+Tragelaphus oryx	9945	1
+Tragelaphus scriptus	66440	1
+Tragelaphus spekii	69298	1
+Tragelaphus strepsiceros	9946	1
+Tremarctos ornatus	9638	1
+Treponema medium	58231	1
+Treponema pallidum		1
+Treponema pedis	409322	1
+Treponema ruminis	744515	1
+Triaenophorus crassus	406072	1
+Triatoma dimidiata	72491	1
+Triatoma sordida	65349	1
+Trichechus manatus	9778	1
+Trichinella britovi	45882	1
+Trichinella spiralis	6334	1
+Trichococcus patagoniensis	382641	1
+Trichoderma asperellum		1
+Trichoderma erinaceum	202914	1
+Trichoderma guizhouense	1491466	1
+Trichoderma parepimyces	692672	1
+Trichoderma virens		1
+Trichomonas gallinae	56777	1
+Trichomonas tenax	43075	1
+Trichopria drosophilae	1507179	1
+Trichuris suis	68888	1
+Tridacna crocea	80833	1
+Trimeresurus gramineus	8767	1
+Trimeresurus malabaricus	109784	1
+Trimeresurus popeiorum	109786	1
+Trionyx triunguis	101491	1
+Triplophysa siluroides	422203	1
+Tripsacum dactyloides	4563	1
+Triticum dicoccoides	85692	1
+Triticum spelta	58933	1
+Triticum urartu	4572	1
+Tritrichomonas foetus	1144522	1
+Tropheryma whipplei		1
+Trypanosoma congolense	5692	1
+Trypanosoma dionisii	78083	1
+Trypanosoma erneyi	1167208	1
+Trypanosoma vivax	1055687	1
+Tubastraea coccinea	46700	1
+Tuber aestivum	59557	1
+Tuber albidum	302004	1
+Tuber indicum	55307	1
+Tuber magnatum	42249	1
+Tupaia belangeri	37347	1
+Turnera scabra	129117	1
+Unclassified acinetobacter		1
+Unclassified actinopterygii	1004024	1
+Unclassified aminobacter	2644704	1
+Unclassified anisakis	2606786	1
+Unclassified azonexus	2649329	1
+Unclassified bacillus		1
+Unclassified candidatus		1
+Unclassified chromatiaceae	82569	1
+Unclassified cucurbita	2608663	1
+Unclassified eubacteriaceae	207769	1
+Unclassified halorubrum	2642239	1
+Unclassified heliamphora	2636997	1
+Unclassified mammalia	1002697	1
+Unclassified marseilleviridae	1513461	1
+Unclassified nanohaloarchaea	1072680	1
+Unclassified paenibacillus	185978	1
+Unclassified peptococcaceae	208050	1
+Unclassified rhodococcus	192944	1
+Unclassified thermococcus	2627626	1
+Unclassified viridiplantae	144313	1
+Undaria pinnatifida	74381	1
+Upupa epops	57439	1
+Urechis unicinctus	6432	1
+Ursus deningeri	518691	1
+Vaccinium corymbosum	69266	1
+Vaccinium myrtillus	180763	1
+Valsa mali	105487	1
+Valsa sordida	252740	1
+Varanus komodoensis	61221	1
+Variovorax paradoxus	34073	1
+Veillonella rogosae	423477	1
+Venerupis corrugata	1028563	1
+Venturia inaequalis	5025	1
+Venturia pirina	86260	1
+Venturia pyrina	415593	1
+Verticillium longisporum	100787	1
+Vespa affinis	882735	1
+Vespa basalis	7444	1
+Vespa crabro	7445	1
+Vespula vulgaris	7454	1
+Vibrio coralliilyticus		1
+Vibrio cyclitrophicus		1
+Vibrio fluvialis	676	1
+Vibrio ordalii	28174	1
+Vibrio proteolyticus		1
+Vicia costata	1276815	1
+Vigna radiata	157791	1
+Viola inconspicua	591090	1
+Viola odorata	97441	1
+Viola tricolor	214053	1
+Vipera nikolskii	1808362	1
+Vishniacozyma dimennae	89920	1
+Vitis amurensis	103351	1
+Vitis labrusca		1
+Volvariella volvacea		1
+Vriesea longistaminea	2086510	1
+Vulpes lagopus	494514	1
+Weeksella virosa	1014	1
+Weizmannia coagulans		1
+Wickerhamia fluorescens	45790	1
+Wickerhamomyces anomalus	4927	1
+Willaertia magna	51641	1
+Xanthium strumarium	318068	1
+Xanthomonas translucens	343	1
+Xiphias gladius	8245	1
+Xiphophorus malinche		1
+Xylella fastidiosa	2371	1
+Xylocopa aruana	135674	1
+Yersinia ruckeri	29486	1
+Zingiber officinale	94328	1
+Ziphius cavirostris	9760	1
+Zobellia galactanivorans	63186	1
+Zophobas atratus	7074	1
+Zygnema circumcarinatum	35869	1
+Canis lupus familiaris	9615	0
+Human immunodeficiency virus 1	11676	0
+Severe acute respiratory syndrome coronavirus 2	2697049	0

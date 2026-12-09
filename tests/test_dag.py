@@ -1,0 +1,112 @@
+"""The DAG builder, without a model: the tools' checks, and the loop driven by a script."""
+
+import json
+
+import yaml
+
+from msflow import config, dag, skills
+
+
+def _skills():
+    return skills.load(config.skills_dir())
+
+
+def test_skills_load_and_know_what_can_run():
+    found = _skills()
+    assert "proteomics-common" not in found          # helper code, not a step
+    assert found["deg-analysis"].runnable
+    assert not found["raw-to-mzml"].runnable         # placeholder script
+    assert not found["pca-analysis"].runnable        # no script
+    assert found["deg-analysis"].parameter("input").required
+
+
+def test_add_node_rejects_what_cannot_run():
+    b = dag.Builder(_skills())
+    assert "unknown skill" in b.add_node(id="x", skill="nope", parameters={})
+    assert "required parameter 'set2'" in b.add_node(
+        id="venn", skill="venn-diagram", parameters={"set1": "a.txt", "output": "v.png"})
+    assert "not a parameter" in b.add_node(
+        id="deg", skill="deg-analysis",
+        parameters={"input": "m.csv", "output_dir": "deg", "group1_samples": "a", "group2_samples": "b", "alpha": "0.05"})
+    assert "must be one of" in b.add_node(
+        id="deg", skill="deg-analysis",
+        parameters={"input": "m.csv", "output_dir": "deg", "group1_samples": "a", "group2_samples": "b", "method": "anova"})
+    assert not b.nodes and b.rejected == 0           # direct calls are not counted; `call` counts
+    assert b.call("add_node", '{"id": "Bad Id", "skill": "venn-diagram"}').startswith("Error")
+    assert b.call("add_node", "{not json").startswith("Error")
+    assert b.rejected == 2
+
+
+def _three_nodes():
+    b = dag.Builder(_skills())
+    assert b.add_node(id="fasta", skill="download-fasta", parameters={"organism": "Homo sapiens"}).startswith("Added")
+    assert b.add_node(id="decoys", skill="add-reverse-decoys", parameters={"input_fasta": "fasta/x.fasta"}).startswith("Added")
+    assert b.add_node(id="venn", skill="venn-diagram",
+                      parameters={"set1": "a.txt", "set2": "b.txt", "output": "venn/v.png"}).startswith("Added")
+    return b
+
+
+def test_add_edge_checks_files_and_cycles():
+    b = _three_nodes()
+    assert b.add_edge("fasta", "decoys", "*.fasta").startswith("Edge")
+    assert "already exists" in b.add_edge("fasta", "decoys")
+    assert "reads no files" in b.add_edge("venn", "fasta")
+    assert "A step is missing" in b.add_edge("venn", "decoys")       # a picture cannot feed a FASTA step
+    assert "is not a node" in b.add_edge("decoys", "ghost")
+    b.add_node(id="filter", skill="contaminant-filter", parameters={"input": "a.csv", "output": "b.csv"})
+    b.add_node(id="log2", skill="log2-transform", parameters={"input": "b.csv", "output": "c.csv"})
+    assert b.add_edge("filter", "log2").startswith("Edge")
+    assert "cycle" in b.add_edge("log2", "filter")
+
+
+def test_finish_needs_every_node_connected():
+    b = _three_nodes()
+    b.add_edge("fasta", "decoys")
+    assert "node 'venn' has no edges" in b.finish_workflow()
+    assert not b.finished
+
+
+def _script(*calls):
+    """A stand-in model that makes the given tool calls, one per reply, then sums up."""
+    queue = list(calls)
+
+    def ask(messages, tools):
+        if not queue:
+            return {"content": "Done."}
+        name, args = queue.pop(0)
+        return {"content": "", "tool_calls": [{"id": f"c{len(queue)}", "function": {"name": name, "arguments": json.dumps(args)}}]}
+    return ask
+
+
+def test_build_runs_the_loop_to_an_accepted_graph():
+    seen = []
+    result = dag.build({"paper": {"title": "t"}}, _skills(), on_change=seen.append, ask=_script(
+        ("set_workflow_metadata", {"title": "Demo", "description": "d"}),
+        ("add_node", {"id": "fasta", "skill": "download-fasta", "title": "Get FASTA", "parameters": {"organism": "Homo sapiens"}}),
+        ("add_node", {"id": "decoys", "skill": "no-such-skill", "title": "x", "parameters": {}}),
+        ("add_node", {"id": "decoys", "skill": "add-reverse-decoys", "title": "Add decoys", "parameters": {"input_fasta": "fasta/x.fasta"}}),
+        ("add_edge", {"source": "fasta", "target": "decoys", "label": "*.fasta"}),
+        ("finish_workflow", {}),
+    ))
+    assert result["ok"] and result["summary"] == "Done."
+    assert (result["calls"], result["rejected"]) == (6, 1)
+    assert [n["id"] for n in result["workflow"]["nodes"]] == ["fasta", "decoys"]
+    assert len(seen) == 5                             # one snapshot per accepted call
+
+
+def test_build_reports_a_model_that_stops_early():
+    result = dag.build({}, _skills(), ask=_script(
+        ("set_workflow_metadata", {"title": "Demo", "description": "d"}),
+        ("add_node", {"id": "fasta", "skill": "download-fasta", "title": "Get FASTA", "parameters": {}}),
+        ("add_node", {"id": "decoys", "skill": "add-reverse-decoys", "title": "Add decoys", "parameters": {}}),
+    ))
+    assert not result["ok"]
+    assert result["problems"][0].startswith("the model stopped")
+    assert "node 'fasta' has no edges" in result["problems"]
+
+
+def test_the_model_is_not_shown_sources_or_claims():
+    spec = yaml.safe_load((config.ROOT / "templates" / "paper-spec.PXD043814.yaml").read_text(encoding="utf-8"))
+    shown = yaml.safe_load(dag.spec_for_model(spec))
+    assert "analyses" in shown and "missing" in shown
+    assert not {"sources", "conflicts", "claims"} & set(shown)

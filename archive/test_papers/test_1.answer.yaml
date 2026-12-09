@@ -1,0 +1,79 @@
+# Hand-made answer key for test_1.pdf — what a correct spec should say about this paper.
+# Written by reading the paper (Results 2.4, Methods 4.6-4.8), not by any model.
+paper:
+  title: >-
+    Proteomics Studies Suggest That Nitric Oxide Donor Furoxans Inhibit In Vitro
+    Vascular Smooth Muscle Cell Proliferation by Nitric Oxide-Independent Mechanisms
+  doi: 10.3390/molecules28155724
+  journal: Molecules 2023, 28, 5724 (MDPI)
+  pages: 30
+  accession: PXD043814
+  # Proteomics is one of five Results subsections; the rest is pharmacology
+  # (NO release, proliferation assays, cell cycle). Only 2.4 and 4.6-4.8 matter here.
+  proteomics_sections:
+    results: "2.4. Effect of Furoxans on Cellular Protein Expression by SILAC and MetaCore"
+    methods: ["4.6. Protein Evaluation by SILAC and Mass Spectrometry", "4.7. Proteomics", "4.8. Data Analysis"]
+
+experiment_type: discovery        # proteome-wide differential abundance (SILAC), not AP-MS/targeted
+
+organism: Homo sapiens
+# TRAP: the paper uses human (A617) AND rat SMCs for pharmacology; the SILAC search
+# was against the human UniProt proteome, so the proteome is human.
+
+design:
+  quant_strategy: SILAC
+  quant_layout: label_swap        # direct (L=control, H=furoxan) + reverse experiment
+  groups:
+    control: "10% FCS + vehicle (DMSO)"
+    furoxan_12: "10% FCS + 3-cyano-4-phenylfuroxan (compound 12), 20 h"
+  comparisons:
+    - furoxan_12 vs control
+  replicates:
+    biological: 2                 # direct + reverse labeling
+    technical: 3
+
+methods:
+  instrument: Q-Exactive
+  acquisition: DDA                # top-10, HCD
+  search_engine: MaxQuant 1.3.0.5
+  downstream_software: Perseus 1.5.5.3
+  database: UniProt_CP_human_proteome_20220525
+  enzyme: Trypsin/P
+  missed_cleavages: 2
+  fixed_mods: [carbamidomethylation (C)]
+  variable_mods: [oxidation (M), acetyl (protein N-term)]
+  precursor_tolerance: 7 ppm
+  fragment_tolerance: 0.5 Da
+  fdr: 1%
+  min_peptide_length: 6
+  significance: "significance B <= 0.05, Benjamini-Hochberg; fold change >= 1.2"
+
+# Which engine analysis types this paper actually performs (the bounded vocabulary:
+# deg, pathway_enrichment, correlation, pca, umap, clustering, id_summary, venn,
+# abundance_comparison, ppi_network).
+analyses:
+  required:
+    - deg                         # H/L ratios, significance B, 45 and 34 significant, 11 common
+    - venn                        # Figure 5: Venn of direct vs reverse significant proteins
+    - ppi_network                 # Figure 6: MetaCore shortest-path network, SUMO1 hub
+  arguable:
+    - pathway_enrichment          # MetaCore "pathway maps prioritized by p < 0.001" — enrichment-like, not GO/KEGG
+    - id_summary                  # "838 proteins identified and quantified" stated, but no plot
+  absent:
+    - pca
+    - umap
+    - clustering                  # no heatmap anywhere
+    - correlation
+    - abundance_comparison        # "differential abundance" wording is a deg, not a boxplot comparison
+plots_in_paper:
+  - venn_diagram (Figure 5)
+  - results table of H/L ratios (Figure 5)
+  - interaction_network (Figure 6)
+  - western blot densitometry (Figure 7, not proteomics)
+  # NO volcano plot, NO heatmap.
+
+claims:
+  - "838 proteins quantified"
+  - "11 proteins significantly changed in both direct and reverse experiments"
+  - "SUMO1 down, BANF1 up; 10 of 11 down-regulated"
+  - "most changed proteins are RNA-binding proteins (hnRNPs); SEC22B also down"

@@ -1,0 +1,20 @@
+{
+  "precursor_tolerance": {"value": 20, "unit": "ppm"},
+  "fragment_tolerance": {"value": 10, "unit": "ppm"},
+  "modifications": {
+    "fixed": [
+      {"name": "Carbamidomethyl", "unimod": "UNIMOD:4", "site": "C", "position": "Anywhere"}
+    ],
+    "variable": [
+      {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"},
+      {"name": "Acetyl", "unimod": "UNIMOD:1", "site": "N-term", "position": "Protein N-term"}
+    ],
+    "max_variable_mods": 3
+  },
+  "acquisition_method": "DDA",
+  "label": {"type": "LFQ", "plex": null},
+  "enzyme": {"name": "Trypsin", "missed_cleavages": 2},
+  "fdr": {"psm": 0.01, "peptide": 0.01, "protein": 0.01},
+  "peptide_length": {"min": 7, "max": 50},
+  "mz_range": {"min": 200, "max": 2000}
+}

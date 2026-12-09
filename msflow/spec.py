@@ -1,0 +1,227 @@
+"""The paper spec: one YAML holding everything needed to draw the workflow.
+
+Format rules (see templates/paper-spec.PXD043814.yaml for a fully filled example):
+no "auto"; a field is a value or null; every null is listed under `missing` with the
+reason; where each value came from is under `sources`; a rejected value from another
+source is under `conflicts`.
+
+`build` writes the part steps 1-3 know: the paper's identity, the dataset accession,
+the sequence database, the search settings and the quantification label. The rest is
+left null for step 4.
+"""
+
+from __future__ import annotations
+
+import re
+
+import yaml
+
+from .search_params import _mods
+
+VERSION = "1.0-draft"
+
+# A DOI on the first page is the paper's own; 10.6019 is PRIDE's prefix for datasets.
+_DOI = re.compile(r"\b10\.(?!6019/)\d{4,9}/[-._;()/:A-Za-z0-9]+[A-Za-z0-9]")
+
+_SOURCE = {"protocol": "pride_protocol", "api": "pride", "sdrf": "sdrf",
+           "default": "default", "fixed": "default"}
+
+_STEP4 = "read from the paper in step 4, which is not built yet"
+_WHY = {  # longest matching prefix wins
+    "paper.doi": "no DOI on the first page of the PDF",
+    "paper.title": "MinerU found no title",
+    "paper.journal": _STEP4,
+    "dataset.accession": "no PXD accession in the paper",
+    "dataset.files": "listing the files on PRIDE is not built yet",
+    "dataset.file_format": "listing the files on PRIDE is not built yet",
+    "acquisition": _STEP4,
+    "design": _STEP4,
+    "design.quantification.strategy": "Paper_model did not return it",
+    "design.quantification.plex": "Paper_model did not return it",
+    "database": _STEP4,
+    "database.proteomes": "Paper_model did not return a species",
+    "search": "Paper_model did not return it",
+    "search.paper_engine": _STEP4,
+    "processing": _STEP4,
+    "analyses": _STEP4,
+    "claims": _STEP4,
+}
+
+
+def _mod_list(mods):
+    """Paper_model modifications without the noise: no nulls, no 'Anywhere'."""
+    out = []
+    for m in mods or []:
+        item = {"name": m["name"], "unimod": m.get("unimod")}
+        if m.get("site"):
+            item["site"] = m["site"]
+        if m.get("position") and m["position"] != "Anywhere":
+            item["position"] = m["position"]
+        out.append({k: v for k, v in item.items() if v is not None})
+    return out
+
+
+def _number(x):
+    """7.0 -> 7, so the YAML reads the way the paper does."""
+    return int(x) if isinstance(x, float) and x.is_integer() else x
+
+
+# spec path, Paper_model field, subfield, how to store it, how to print it in a conflict
+_LEAVES = [
+    ("design.quantification.strategy", "label", "type", str, str),
+    ("design.quantification.plex", "label", "plex", _number, str),
+    ("search.mode", "acquisition_method", "value", str, str),
+    ("search.enzyme", "enzyme", "name", str, str),
+    ("search.missed_cleavages", "enzyme", "missed_cleavages", _number, str),
+    ("search.precursor_tolerance.value", "precursor_tolerance", "value", _number, str),
+    ("search.precursor_tolerance.unit", "precursor_tolerance", "unit", str, str),
+    ("search.fragment_tolerance.value", "fragment_tolerance", "value", _number, str),
+    ("search.fragment_tolerance.unit", "fragment_tolerance", "unit", str, str),
+    ("search.fixed_modifications", "modifications", "fixed", _mod_list, _mods),
+    ("search.variable_modifications", "modifications", "variable", _mod_list, _mods),
+    ("search.max_variable_modifications", "modifications", "max_variable_mods", _number, str),
+    ("search.peptide_length.min", "peptide_length", "min", _number, str),
+    ("search.peptide_length.max", "peptide_length", "max", _number, str),
+    ("search.mz_range.min", "mz_range", "min", _number, str),
+    ("search.mz_range.max", "mz_range", "max", _number, str),
+    ("search.fdr.psm", "fdr", "psm", _number, str),
+    ("search.fdr.peptide", "fdr", "peptide", _number, str),
+    ("search.fdr.protein", "fdr", "protein", _number, str),
+]
+
+
+def _skeleton() -> dict:
+    return {
+        "spec_version": VERSION,
+        "paper": {"title": None, "doi": None, "journal": None, "pdf": None},
+        "dataset": {"repository": "PRIDE", "accession": None, "files": None, "file_format": None},
+        "acquisition": None,
+        "design": {
+            "quantification": {"strategy": None, "plex": None, "channels": None},
+            "conditions": None, "experiments": None, "replicates": None, "comparisons": None,
+        },
+        "database": {"proteomes": None, "paper_name": None, "contaminants": None, "decoys": None},
+        "search": {
+            "paper_engine": None, "mode": None, "enzyme": None, "missed_cleavages": None,
+            "precursor_tolerance": {"value": None, "unit": None},
+            "fragment_tolerance": {"value": None, "unit": None},
+            "fixed_modifications": None, "variable_modifications": None,
+            "max_variable_modifications": None,
+            "peptide_length": {"min": None, "max": None},
+            "mz_range": {"min": None, "max": None},
+            "fdr": {"psm": None, "peptide": None, "protein": None},
+        },
+        "processing": None,
+        "analyses": None,
+        "claims": None,
+    }
+
+
+def _put(spec: dict, path: str, value) -> None:
+    *parents, leaf = path.split(".")
+    for key in parents:
+        spec = spec[key]
+    spec[leaf] = value
+
+
+def _nulls(node, path=""):
+    """Paths of every null. A dict whose leaves are ALL null is reported once, as itself."""
+    if node is None:
+        return [path]
+    if not isinstance(node, dict):
+        return []
+    if path and all(leaf is None for leaf in _leaves(node)):
+        return [path]
+    return [p for key, child in node.items() for p in _nulls(child, f"{path}.{key}" if path else key)]
+
+
+def _leaves(node):
+    for child in node.values():
+        if isinstance(child, dict):
+            yield from _leaves(child)
+        else:
+            yield child
+
+
+def _why(path: str) -> str:
+    parts = path.split(".")
+    for n in range(len(parts), 0, -1):
+        reason = _WHY.get(".".join(parts[:n]))
+        if reason:
+            return reason
+    return "not filled in"
+
+
+def build(title: str | None, filename: str, front_text: str,
+          accession: str | None, record: dict | None) -> dict:
+    """The spec as far as steps 1-3 can fill it.
+
+    `front_text` is the start of the paper (for its DOI); `record` is the Paper_model
+    record for `accession`, or None when that step did not succeed.
+    """
+    spec = _skeleton()
+    sources: dict[str, str] = {}
+    conflicts: list[dict] = []
+
+    doi = _DOI.search(front_text or "")
+    spec["paper"].update(title=title, doi=doi.group(0) if doi else None, pdf=filename)
+    for key in ("title", "doi", "pdf"):
+        if spec["paper"][key] is not None:
+            sources[f"paper.{key}"] = "paper"
+    if accession:
+        spec["dataset"]["accession"] = accession
+        sources["dataset.accession"] = "paper"
+
+    params = (record or {}).get("parameters") or {}
+    for path, field, key, store, show in _LEAVES:
+        if show is str:
+            show = lambda v: str(_number(v))  # noqa: E731  ("7", not "7.0")
+        param = params.get(field) or {}
+        value = (param.get("effective_value") or {}).get(key)
+        if value is None:
+            continue
+        _put(spec, path, store(value))
+        source = (param.get("source") or {}).get(key)
+        if source:
+            sources[path] = _SOURCE.get(source, source)
+        for other in param.get("disagree_with") or []:
+            alt = (param.get(f"{other}_value") or {}).get(key)
+            if alt is not None and show(alt) != show(value):
+                conflicts.append({"field": path, "used": show(value), "other": show(alt),
+                                  "other_source": _SOURCE.get(other, other)})
+
+    species = params.get("species") or {}
+    proteomes = [
+        {"organism": f.get("species"), "taxid": f.get("taxid"), "source": "UniProt",
+         "proteome": f.get("proteome"), "reviewed_only": f.get("reviewed_only")}
+        for f in species.get("fasta") or []
+    ]
+    names = (species.get("effective_value") or {}).get("names") or []
+    if not proteomes and names:
+        proteomes = [{"organism": n} for n in names]
+    if proteomes:
+        spec["database"]["proteomes"] = proteomes
+        source = (species.get("source") or {}).get("names")
+        if source:
+            sources["database.proteomes"] = _SOURCE.get(source, source)
+        for other in species.get("disagree_with") or []:
+            alt = (species.get(f"{other}_value") or {}).get("names") or []
+            if alt and alt != names:
+                conflicts.append({"field": "database.proteomes", "used": ", ".join(names),
+                                  "other": ", ".join(alt), "other_source": _SOURCE.get(other, other)})
+
+    spec["missing"] = [{"field": p, "why": _why(p)} for p in _nulls(spec)]
+    spec["conflicts"] = conflicts
+    spec["sources"] = sources
+    return spec
+
+
+_HEADER = """\
+# MSFlow paper spec. Written automatically by steps 1-3 (read the PDF, find the
+# dataset, get the search settings). A field is a value or null; every null is
+# listed under `missing`; where each value came from is under `sources`.
+"""
+
+
+def to_yaml(spec: dict) -> str:
+    return _HEADER + yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=100)

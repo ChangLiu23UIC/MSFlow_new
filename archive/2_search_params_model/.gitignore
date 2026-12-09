@@ -1,0 +1,12 @@
+# environments
+.venv/
+.venv-win/
+__pycache__/
+
+# large / regenerable
+models/
+data/
+runs/
+
+# logs
+*.log

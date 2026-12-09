@@ -1,0 +1,193 @@
+# =============================================================================
+# MSFlow paper spec, v1 (DRAFT): everything needed to draw the workflow that
+# reproduces one paper. Filled in here for the sample paper, PXD043814.
+#
+# Rules of this format
+#   1. No "auto". A field holds a concrete value, or it is null.
+#   2. Every null is listed under `missing` with the reason, so a gap is visible
+#      and never silently guessed by the model that draws the workflow.
+#   3. Values are plain; where each one came from is in `sources` at the end.
+#   4. When two sources disagree, the value used is in the body and the other
+#      one is recorded under `conflicts`.
+#   5. The spec says what the PAPER did. Which skill or software MSFlow uses to
+#      redo it belongs to the workflow template, not here.
+# =============================================================================
+
+spec_version: "1.0-draft"
+
+# --- 1. The paper ------------------------------------------------------------
+paper:
+  title: >-
+    Proteomics Studies Suggest That Nitric Oxide Donor Furoxans Inhibit In Vitro
+    Vascular Smooth Muscle Cell Proliferation by Nitric Oxide-Independent Mechanisms
+  doi: "10.3390/molecules28155724"
+  journal: "Molecules 2023, 28, 5724"
+  pdf: "test_1.pdf"
+  proteomics_sections:            # where in the paper the facts below were read
+    results: ["2.4"]
+    methods: ["4.6", "4.7", "4.8"]
+
+# --- 2. The dataset ----------------------------------------------------------
+dataset:
+  repository: "PRIDE"
+  accession: "PXD043814"
+  files:                          # one entry per raw file to download
+    - { name: "LA_SMC_silac_1a.raw", experiment: "direct",  technical_replicate: 1 }
+    - { name: "LA_SMC_silac_1b.raw", experiment: "direct",  technical_replicate: 2 }
+    - { name: "LA_SMC_silac_1c.raw", experiment: "direct",  technical_replicate: 3 }
+    - { name: "LA_SMC_silac_2a.raw", experiment: "reverse", technical_replicate: 1 }
+    - { name: "LA_SMC_silac_2b.raw", experiment: "reverse", technical_replicate: 2 }
+    - { name: "LA_SMC_silac_2c.raw", experiment: "reverse", technical_replicate: 3 }
+  file_format: "thermo_raw"
+
+# --- 3. How the data were acquired -------------------------------------------
+acquisition:
+  instrument: "Q Exactive"
+  method: "DDA"                   # DDA | DIA | PRM | SRM
+  fragmentation: "HCD"
+  top_n: 10
+
+# --- 4. Experimental design --------------------------------------------------
+design:
+  quantification:
+    strategy: "SILAC"             # LFQ | SILAC | TMT | iTRAQ | DIA-LFQ
+    plex: 2
+    channels:
+      light: []
+      heavy:
+        - { name: "Label:13C(6)15N(2)", unimod: "UNIMOD:259", site: "K" }
+        - { name: "Label:13C(6)15N(4)", unimod: "UNIMOD:267", site: "R" }
+  conditions:
+    control:    "10% FCS + vehicle (DMSO), 20 h"
+    furoxan_12: "10% FCS + 3-cyano-4-phenylfuroxan (compound 12), 20 h"
+  experiments:                    # one mixed sample each; which channel carries which condition
+    direct:  { biological_replicate: 1, light: "control",    heavy: "furoxan_12" }
+    reverse: { biological_replicate: 2, light: "furoxan_12", heavy: "control" }
+  replicates: { biological: 2, technical: 3 }
+  comparisons:
+    - { id: "furoxan_12_vs_control", numerator: "furoxan_12", denominator: "control" }
+
+# --- 5. Sequence database ----------------------------------------------------
+database:
+  proteomes:                      # a list: some papers search several species
+    - { organism: "Homo sapiens", taxid: 9606, source: "UniProt", proteome: "UP000005640", reviewed_only: false }
+  paper_name: "UniProt_CP_human_proteome_20220525"   # 101,676 sequences
+  contaminants: null
+  decoys: null
+
+# --- 6. Database search ------------------------------------------------------
+search:
+  paper_engine: { name: "MaxQuant", version: "1.3.0.5" }
+  mode: "DDA"                     # how to search; PRM/SRM count as DDA here
+  enzyme: "Trypsin/P"
+  missed_cleavages: 2
+  precursor_tolerance: { value: 7,   unit: "ppm" }
+  fragment_tolerance:  { value: 0.5, unit: "Da" }
+  fixed_modifications:
+    - { name: "Carbamidomethyl", unimod: "UNIMOD:4",  site: "C" }
+  variable_modifications:
+    - { name: "Oxidation", unimod: "UNIMOD:35", site: "M" }
+    - { name: "Acetyl",    unimod: "UNIMOD:1",  position: "Protein N-term" }
+  max_variable_modifications: 3
+  peptide_length: { min: 6, max: 50 }
+  mz_range: { min: 300, max: 2000 }
+  fdr: { psm: 0.01, peptide: 0.01, protein: 0.01 }
+
+# --- 7. From search output to the table the statistics run on ----------------
+processing:
+  software: { name: "Perseus", version: "1.5.5.3" }
+  quantity: "normalized H/L ratio per protein, per experiment"
+  ratio_normalization: null
+  log_transform: null
+  filters: null                   # e.g. remove contaminants / reverse hits / min ratio counts
+
+# --- 8. Analyses the paper ran, in order -------------------------------------
+# `needs` names the earlier step each one reads, so this list is already a graph.
+analyses:
+  - id: "differential"
+    type: "differential_abundance"
+    needs: ["processing"]
+    comparison: "furoxan_12_vs_control"
+    run_per: ["direct", "reverse"]          # tested separately in each experiment
+    test: "significance_B"
+    multiple_testing: "benjamini_hochberg"
+    alpha: 0.05
+    fold_change_min: 1.2
+    combine: "significant in both experiments, same direction"
+    reported_in: "Results 2.4; Methods 4.6, 4.8"
+
+  - id: "venn"
+    type: "venn_diagram"
+    needs: ["differential"]
+    sets: ["significant in direct", "significant in reverse"]
+    reported_in: "Figure 5, upper panel"
+
+  - id: "ratio_table"
+    type: "result_table"
+    needs: ["differential"]
+    rows: "proteins significant in both experiments"
+    columns: ["ratio H/L normalized (direct)", "ratio L/H normalized (reverse)",
+              "significance B (direct)", "significance B (reverse)"]
+    reported_in: "Figure 5, lower panel"
+
+  - id: "network"
+    type: "interaction_network"
+    needs: ["differential"]
+    input: "gene names of proteins significant in both experiments"
+    software: { name: "MetaCore", version: "22.4" }
+    algorithm: "shortest path"
+    max_steps: 2
+    canonical_pathways: false
+    significance: "p < 0.001"
+    reported_in: "Figure 6"
+
+# --- 9. What the paper reports, to check the reproduction against ------------
+claims:
+  - { id: "c1", type: "count", what: "proteins identified and quantified",        expect: 838, from: "processing" }
+  - { id: "c2", type: "count", what: "significant proteins, direct experiment",   expect: 45,  from: "differential" }
+  - { id: "c3", type: "count", what: "significant proteins, reverse experiment",  expect: 34,  from: "differential" }
+  - { id: "c4", type: "count", what: "significant in both experiments",           expect: 11,  from: "venn" }
+  - { id: "c5", type: "direction", what: "BANF1",  expect: "up",   from: "ratio_table" }
+  - { id: "c6", type: "direction", what: "SUMO1",  expect: "down", from: "ratio_table" }
+  - { id: "c7", type: "direction", what: "the other 10 of the 11 common proteins", expect: "down", from: "ratio_table" }
+
+# --- 10. Bookkeeping ---------------------------------------------------------
+missing:
+  - { field: "database.contaminants",          why: "the paper does not say whether a contaminant list was added" }
+  - { field: "database.decoys",                why: "not stated; MaxQuant's default is reversed sequences" }
+  - { field: "processing.ratio_normalization", why: "the paper says ratios were normalized, not how" }
+  - { field: "processing.log_transform",       why: "not stated" }
+  - { field: "processing.filters",             why: "not stated" }
+
+conflicts:
+  - { field: "database.proteomes",         used: "Homo sapiens", other: "Rattus norvegicus", other_source: "sdrf" }
+  - { field: "search.enzyme",              used: "Trypsin/P",    other: "Trypsin",           other_source: "sdrf" }
+  - { field: "search.precursor_tolerance", used: "7 ppm",        other: "5 ppm",             other_source: "sdrf" }
+  - { field: "search.fragment_tolerance",  used: "0.5 Da",       other: "0.02 Da",           other_source: "sdrf" }
+
+# Where each value came from. A path covers everything under it unless a longer
+# path says otherwise.
+#   paper           read from the PDF
+#   pride_protocol  Paper_model read it in the PRIDE protocol text
+#   pride           PRIDE's structured fields
+#   sdrf            the dataset's SDRF file
+#   default         found nowhere; a standard value, not an extraction
+sources:
+  paper: "paper"
+  dataset.accession: "paper"
+  dataset.files: "sdrf"
+  dataset.file_format: "sdrf"
+  acquisition: "paper"
+  design: "paper"
+  design.quantification.channels: "sdrf"
+  design.experiments: "paper"
+  database: "pride"
+  database.paper_name: "paper"
+  search: "pride_protocol"
+  search.paper_engine: "paper"
+  search.max_variable_modifications: "default"
+  search.peptide_length.max: "default"
+  search.fdr: "default"
+  processing: "paper"
+  analyses: "paper"
+  claims: "paper"

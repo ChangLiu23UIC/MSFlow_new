@@ -1,0 +1,92 @@
+# =============================================================================
+# MSFlow Analysis Profile — proteomics-general  (version 1)
+# =============================================================================
+# ONE profile for all proteomics experiments. It replaces proteomics-lfq-dda,
+# proteomics-tmt and proteomics-apms, which declared the IDENTICAL six stages and
+# differed only in decision rules. Those differences are runtime branches here:
+# isobaric quant branches normalization, presence of control pulldowns branches the
+# differential method. Assay variation lives in the spec's vocabulary values
+# (quant_strategy, acquisition), not in a choice of file.
+# =============================================================================
+
+profile_version: "1"
+id: "proteomics-general"
+kind: "ms-analysis-profile"
+description: >
+  General bottom-up proteomics: identify->quant->preprocess->QC->differential
+  ->interpretation->figures, with data-driven method selection covering label-free,
+  isobaric, and affinity-purification designs.
+applies_to:
+  quant_strategy: ["LFQ", "SILAC", "TMT", "iTRAQ"]
+  acquisition: ["DDA", "DIA", "PRM", "SRM"]
+  molecule: ["protein"]
+
+# ---- the data.* contract this profile's rules depend on ---------------------
+diagnostics:
+  normal:             { measure: "shapiro_wilk", per: "group", exposes: "data.normal", alpha: 0.05 }
+  equal_variance:     { measure: "levene", exposes: "data.equal_variance", alpha: 0.05 }
+  n_groups:           { measure: "count_groups", exposes: "data.n_groups" }
+  n_replicates:       { measure: "min_replicates_per_group", exposes: "data.n_replicates" }
+  paired:             { measure: "design_is_paired", exposes: "data.paired" }
+  is_isobaric:        { measure: "quant_is_isobaric", exposes: "data.is_isobaric" }
+  n_batches:          { measure: "count_batches", exposes: "data.n_batches" }
+  has_reference:      { measure: "has_pooled_reference_channel", exposes: "data.has_reference" }
+  has_controls:       { measure: "control_groups_present", exposes: "data.has_controls" }
+  missing_fraction:   { measure: "fraction_missing", per: "group", exposes: "data.missing_fraction" }
+  missing_mechanism:  { measure: "mnar_vs_mcar", exposes: "data.missing_mechanism" }
+  missing_in_control: { measure: "fraction_absent_in_control", exposes: "data.missing_in_control" }
+  intensity_skew:     { measure: "distribution_skew", exposes: "data.intensity_skew" }
+  n_significant:      { measure: "count_significant", exposes: "data.n_significant" }
+
+# ---- default analysis DAG ---------------------------------------------------
+analysis:
+  - { stage: "identification_and_quant", intent: "Identify and quantify proteins from raw spectra.", method: "auto", constraints: { fdr: 0.01, min_peptides_per_protein: 1 } }
+  - { stage: "preprocess", intent: "Produce an analysis-ready, normalized abundance matrix.", decision: ["imputation", "normalization"], constraints: { transform: "auto" } }
+  - { stage: "quality_control", intent: "Replicate correlation, batch and outlier checks.", method: "auto", on_fail: "warn" }
+  - { stage: "differential_abundance", intent: "Decide whether abundances differ, per comparison.", decision: "differential_method", constraints: { significance_fdr: 0.05, effect_size: "log2fc", multiple_testing: "auto" } }
+  - { stage: "interpretation", intent: "Explain significant hits biologically.", decision: "enrichment", constraints: { databases: "auto" } }
+  - { stage: "figures", intent: "Publication-ready figures.", method: "auto", wants: ["volcano", "pca", "heatmap"] }
+
+policy:
+  autonomy: "guided"
+  decisions:
+    # Was: a separate profile per assay. Now: one decision, branching on the data.
+    differential_method:
+      - when: "data.has_controls"
+        use: "interactor_enrichment"
+        why: "Bait vs control pulldown — score specific binders, do not impute away informative absence."
+      - when: "data.n_groups == 2 and data.normal and data.equal_variance"
+        use: "moderated_t_test"
+      - when: "data.n_groups == 2 and not data.normal"
+        use: "wilcoxon_rank_sum"
+      - when: "data.n_groups > 2"
+        use: "anova_with_posthoc"
+      - default: "moderated_t_test"
+    normalization:
+      - when: "data.is_isobaric and data.n_batches > 1 and data.has_reference"
+        use: "internal_reference_scaling"
+        why: "Cross-plex bridging must precede differential testing."
+      - when: "data.is_isobaric and data.n_batches > 1"
+        use: "median_centering_per_batch"
+      - when: "data.intensity_skew"
+        use: "vsn"
+      - default: "median_centering"
+    imputation:
+      - when: "data.has_controls and data.missing_in_control"
+        use: "none"
+        why: "Absence in control is signal, not a gap to fill."
+      - when: "data.missing_mechanism == 'MNAR'"
+        use: "left_censored_min_prob"
+      - when: "data.missing_fraction > 0.5"
+        use: "drop_feature"
+      - default: "knn"
+    enrichment:
+      - when: "data.n_significant == 0"
+        use: "none"
+      - when: "data.n_significant < 15"
+        use: "over_representation"
+      - default: "gsea"
+
+guardrails:
+  min_replicates_per_group: 2
+  fail_on: ["no_comparisons", "empty_quant_matrix"]

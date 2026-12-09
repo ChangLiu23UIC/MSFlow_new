@@ -1,0 +1,269 @@
+# =============================================================================
+# MSFlow Experiment Specification — v0.2  (PURPOSE-DRIVEN agentic MS analysis)
+# =============================================================================
+# What changed from v0.1 (and why):
+#   + diagnostics{}   — DEFINES the data.* namespace: the measurements the agent
+#                       must compute and LOG. Decisions branch on these; the log of
+#                       them is the reproducibility evidence. (fixes: undefined data.*)
+#   ~ policy.decisions — generalizes the single stat-test tree to EVERY adaptive
+#                        choice (normalization, imputation, test, enrichment). A stage
+#                        links to one by `decision:`. (fixes: purpose-driven only for test)
+#   ~ verification{}  — replaces reference{}. Distinguishes replicate_exact (paper's
+#                        own method) from reproduce_robust (proper method, does the
+#                        finding survive?) and models reported results as typed,
+#                        verdict-bearing CLAIMS. (fixes: repro levels + loose results)
+#   + extends/profile — inherit shared diagnostics+decisions+policy instead of
+#                        copy-pasting them. (fixes: no reuse → shareable standard)
+#
+# Layer model is unchanged: intent (what) / policy+decisions (how to choose) /
+# verification (what the original claimed). "auto" still = "agent decides via policy".
+# A fully-resolved run_manifest is itself a valid instance of THIS schema.
+# =============================================================================
+
+spec_version: "0.2"
+kind: "ms-experiment"
+
+# Reuse: inherit a base spec or a named profile, then override only what differs.
+# Deep-merge; this file wins on conflicts. Keeps experiment files small + shareable.
+extends: null                          # path/id of a base spec, or null
+profile: "proteomics-lfq-dda@1"        # named profile supplying diagnostics+decisions+policy
+                                       # (see specs/profiles/); null to define inline
+
+# -----------------------------------------------------------------------------
+# 1. PROVENANCE
+# -----------------------------------------------------------------------------
+meta:
+  id: "exp-0001"
+  title: "Human amygdala proteome — CS56 vs IgM enrichment"
+  description: >
+    One-paragraph plain-language summary and what this run is for.
+  created: "2026-06-12"                 # ISO; absolute dates only
+  # authors: OPTIONAL — the DOI is the canonical identifier, so authors add little.
+  # Omit, or if present list ALL or none (from Crossref by DOI). Default: omitted.
+  authors: null
+  source:
+    type: "paper"                       # paper | sdrf | denovo | derived
+    doi: null
+    pdf: "5_Papers/1 of 5.pdf"
+    repository: { provider: "PRIDE", accession: "PXD050008" }
+  tags: ["proteomics", "DDA", "label-free", "brain"]
+
+# -----------------------------------------------------------------------------
+# 2. OBJECTIVE — the PURPOSE
+# -----------------------------------------------------------------------------
+objective:
+  purpose: "reproduce"                  # reproduce | discover | benchmark | qc
+                                        # drives defaults: 'reproduce' requires verification{}
+  question: >
+    Which proteins differ in abundance between CS56- and IgM-enriched amygdala
+    samples, and what pathways do they implicate?
+  hypotheses:
+    - { id: "h1", statement: "A subset of proteins is differentially abundant.", kind: "two_group_difference" }
+  success_criteria:
+    - "A ranked differential-abundance table with FDR-controlled significance."
+    - "At least one figure summarizing each comparison."
+    - "Each reproduction claim receives a verdict (see verification.claims)."
+
+# -----------------------------------------------------------------------------
+# 3. INPUTS — by reference, not value
+# -----------------------------------------------------------------------------
+inputs:
+  raw_data: { source: "repository", local_dir: null, files: "auto", format: "auto" }
+  sdrf: { path: "5_Papers/1.sdrf.tsv" }
+  fasta: { source: "auto", organism: "Homo sapiens", include_contaminants: true, decoys: "auto" }
+  prior_results: null                   # path to a results table → start at analysis layer
+
+# -----------------------------------------------------------------------------
+# 4. EXPERIMENTAL DESIGN — from SDRF; agent fills "auto"
+# -----------------------------------------------------------------------------
+experimental_design:
+  source: "sdrf"
+  quant_strategy: "auto"                # LFQ | TMT | iTRAQ | DIA | SILAC
+  groups:
+    CS56: { match: { "characteristics[phenotype]": "CS56" } }
+    IgM:  { match: { "characteristics[phenotype]": "IgM"  } }
+  replicates: { biological: "auto", technical: "auto" }
+  comparisons:
+    - { id: "CS56_vs_IgM", contrast: ["CS56", "IgM"], goal: "differential_abundance", paired: "auto" }
+
+# -----------------------------------------------------------------------------
+# 5. DIAGNOSTICS — DEFINES the data.* namespace  (NEW in v0.2)
+# -----------------------------------------------------------------------------
+# These are the measurements the agent MUST compute on the real data and record in
+# the manifest. Every `data.X` referenced by a decision rule or `select_when` MUST
+# be defined here. This is what makes the adaptive logic well-defined AND auditable:
+# the recorded diagnostics are the EVIDENCE for each branch the agent took.
+diagnostics:
+  normal:            { measure: "shapiro_wilk", per: "group", exposes: "data.normal", alpha: 0.05 }
+  normality_p:       { measure: "shapiro_wilk", emits: "p_value", exposes: "data.normality_p" }
+  equal_variance:    { measure: "levene", exposes: "data.equal_variance", alpha: 0.05 }
+  n_groups:          { measure: "count_groups", exposes: "data.n_groups" }
+  paired:            { measure: "design_is_paired", exposes: "data.paired" }   # same individual across groups?
+  missing_fraction:  { measure: "fraction_missing", per: "group", exposes: "data.missing_fraction" }
+  missing_mechanism: { measure: "mnar_vs_mcar", exposes: "data.missing_mechanism" }  # MNAR|MCAR
+  is_tmt:            { measure: "quant_is_isobaric", exposes: "data.is_tmt" }
+  n_batches:         { measure: "count_batches", exposes: "data.n_batches" }
+  intensity_skew:    { measure: "distribution_skew", exposes: "data.intensity_skew" }
+
+# -----------------------------------------------------------------------------
+# 6. ANALYSIS PLAN — DAG of declarative stages; each links to a decision
+# -----------------------------------------------------------------------------
+analysis:
+  - stage: "identification_and_quant"
+    intent: "Identify and quantify proteins from raw spectra."
+    method: "auto"
+    constraints: { fdr: 0.01, min_peptides_per_protein: 1 }
+
+  - stage: "preprocess"
+    intent: "Produce an analysis-ready, normalized abundance matrix."
+    decision: ["imputation", "normalization"]   # ← which decisions govern this stage's `auto`
+    constraints: { transform: "auto" }
+
+  - stage: "quality_control"
+    intent: "Assess sample quality; detect outliers / batch effects."
+    method: "auto"
+    on_fail: "warn"                     # warn | abort | drop_outlier
+
+  - stage: "differential_abundance"
+    intent: "Decide whether abundances differ and by how much, per comparison."
+    decision: "statistical_test"        # ← the open choice, resolved from diagnostics
+    # Optional: surface the branches as a visible switch node in the canvas.
+    variants:
+      - { skill: "proteomics-analysis", params: { test_family: "parametric" },    select_when: "data.normal and data.equal_variance" }
+      - { skill: "proteomics-analysis", params: { test_family: "nonparametric" }, select_when: "not data.normal" }
+    constraints: { significance_fdr: 0.05, effect_size: "log2fc", multiple_testing: "auto" }
+
+  - stage: "interpretation"
+    intent: "Explain significant hits biologically."
+    decision: "enrichment"
+    constraints: { databases: "auto" }
+
+  - stage: "figures"
+    intent: "Produce publication-ready figures that answer the objective."
+    method: "auto"
+    wants: ["volcano", "pca", "heatmap"]
+
+# -----------------------------------------------------------------------------
+# 7. POLICY — generalized decisions + defaults + guardrails  (RESTRUCTURED)
+# -----------------------------------------------------------------------------
+# `decisions` generalizes v0.1's single stat-test tree: EVERY adaptive choice is a
+# named decision the agent resolves at runtime by evaluating `rule` over diagnostics.
+# Inherited wholesale when `profile:` is set — listed here for a self-contained file.
+policy:
+  decisions:
+    statistical_test:
+      question: "Which hypothesis test is valid for this comparison's data?"
+      options: [students_t, welch_t, paired_t, mann_whitney_u, wilcoxon, kruskal_wallis, limma, deqms]
+      rule:                             # ordered; first matching `when` wins; `else` is fallback
+        - { when: "data.paired and data.normal",            then: "paired_t" }
+        - { when: "data.paired and not data.normal",        then: "wilcoxon" }
+        - { when: "data.normal and data.equal_variance",    then: "students_t" }
+        - { when: "data.normal and not data.equal_variance", then: "welch_t" }
+        - { when: "data.n_groups > 2 and not data.normal",  then: "kruskal_wallis" }
+        - { else: "mann_whitney_u" }
+      record: ["chosen_option", "data.normality_p", "data.equal_variance", "effect_size", "p_raw", "p_adj"]
+
+    normalization:
+      question: "How should the abundance matrix be normalized?"
+      options: [none, median, quantile, vsn, irs]
+      rule:
+        - { when: "data.is_tmt and data.n_batches > 1", then: "irs" }   # cross-plex bridging
+        - { when: "data.intensity_skew > 1.0",          then: "vsn" }
+        - { else: "median" }
+      record: ["chosen_option", "data.intensity_skew", "data.n_batches"]
+
+    imputation:
+      question: "How should missing values be handled?"
+      options: [none, filter_by_missingness, half_min, knn, mindet]
+      rule:
+        - { when: "data.missing_fraction < 0.05",          then: "none" }
+        - { when: "data.missing_mechanism == 'MNAR'",      then: "mindet" }
+        - { else: "half_min" }
+      record: ["chosen_option", "data.missing_fraction", "data.missing_mechanism", "n_imputed"]
+
+    enrichment:
+      question: "Which enrichment method/databases fit this organism + hit count?"
+      options: [ora_kegg, ora_go, gsea, reactome]
+      rule:
+        - { when: "data.n_significant >= 15", then: "ora_kegg" }
+        - { else: "gsea" }
+      record: ["chosen_option", "databases", "data.n_significant"]
+
+  defaults:
+    multiple_testing: "benjamini_hochberg"
+    random_seed: 1234
+    significance_fdr: 0.05
+
+  constraints:                          # hard guardrails — never violated
+    - "Never impute then claim a value was observed; flag imputed values."
+    - "Never pick a method without recording the diagnostics that justified it."
+    - "Do not change thresholds to manufacture significance."
+
+  autonomy: "guided"                    # strict | guided | exploratory
+
+# -----------------------------------------------------------------------------
+# 8. VERIFICATION — reproduction target as typed CLAIMS  (REPLACES reference)
+# -----------------------------------------------------------------------------
+verification:
+  # The crux for purpose #2 — these are DIFFERENT scientific questions:
+  mode: "reproduce_robust"
+  #   replicate_exact  : run the paper's OWN method verbatim (pin original_method);
+  #                      "do I get the same numbers with the same pipeline?"
+  #   reproduce_robust : run the PROPER method (policy/decisions) and test whether the
+  #                      finding SURVIVES a methodologically sound reanalysis. <-- repro check
+  #   verify_claims    : take the paper's result table as given; only check the claims.
+  #   none             : fresh analysis, no target.
+
+  original_method:                      # what the paper did (for replicate_exact / context)
+    search_engine: "MaxQuant 2.1.4.0"
+    quant: "LFQ + iBAQ"
+    statistical_test: "none (qualitative enrichment)"
+    normalization: "median"
+    notes: ["single donor, 2 technical replicates — underpowered for formal DA"]
+
+  claims:                               # discrete, checkable; agent fills `verdict`
+    - id: "c1"
+      assertion: "Versican (Vcan) is enriched in CS56 vs IgM."
+      type: "direction"                 # count | direction | magnitude | set_membership | enrichment | correlation
+      entity: "Vcan"
+      expect: "up"                      # up|down|present|absent | number | [lo,hi] per type
+      source: "Fig 4E"
+      tolerance: null
+      verdict: null                     # agent → { result: reproduced|refuted|inconclusive, evidence: ... }
+    - id: "c2"
+      assertion: "Brevican and neurocan are detected in the CS56 pulldown."
+      type: "set_membership"
+      entity: ["Bcan", "Ncan"]
+      expect: "present"
+      source: "Fig 4E"
+      verdict: null
+
+  tolerance:                            # global defaults; per-claim tolerance overrides
+    count: { abs_pct: 20 }              # ±20% counts as reproduced
+    quant_correlation_min: 0.9
+    set_overlap_jaccard_min: 0.7
+  on_mismatch: "report"                 # report | investigate | abort
+
+# -----------------------------------------------------------------------------
+# 9. ENVIRONMENT
+# -----------------------------------------------------------------------------
+environment:
+  allowed_skills: "auto"
+  compute: { cpu: "auto", memory_gb: "auto", gpu: false }
+  determinism: { pin_versions: true, record_seeds: true }
+  cache: true
+
+# -----------------------------------------------------------------------------
+# 10. OUTPUTS — deliverables + the resolved manifest
+# -----------------------------------------------------------------------------
+outputs:
+  dir: "results/exp-0001"
+  artifacts:
+    - "abundance_matrix.csv"
+    - "differential_abundance.csv"      # one row/protein incl. the chosen-test column
+    - "enrichment.csv"
+    - "verification_report.csv"         # NEW: one row per claim with its verdict + evidence
+    - "figures/*.png"
+  manifest: "run_manifest.yaml"         # every decision + its diagnostics + versions + seeds;
+                                        # a fully-resolved (no "auto") instance of this schema
+  report: "report.md"

@@ -1,0 +1,334 @@
+"""Step 5: turn a paper spec into a workflow graph of skills.
+
+The model never writes the graph as text. It calls four tools and code checks each
+call, answering a bad one with a message the model can act on:
+
+    set_workflow_metadata   name the workflow
+    add_node                one skill step (skill must exist, parameters must be valid)
+    add_edge                connect two steps (files must be able to flow, no cycles)
+    finish_workflow         check the whole graph
+
+The model is reached through an OpenAI-style chat endpoint (llama.cpp serving Gemma by
+default), so another model is a change of URL and name.
+
+    python -m msflow.dag templates/paper-spec.PXD043814.yaml --runs 10
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import requests
+import yaml
+
+from . import config
+from .skills import Skill, describe, load
+
+MAX_TURNS = 60        # model replies per build; a 10-step graph needs about 25 calls
+MAX_NUDGES = 3        # times the model may stop early before the build gives up
+TEMPERATURE = 0.1     # low, so repeated builds of one spec agree with each other
+
+PROMPT = """\
+You build a workflow that reproduces the proteomics analysis of one paper.
+You are given the paper spec (YAML) and a list of skills. A workflow is a graph:
+each node runs one skill, each edge passes files from one node to the next.
+
+Work only through the tools, one call at a time, in this order:
+1. set_workflow_metadata, once.
+2. add_node for every step, from the raw data to the last figure: get the sequence
+   database, prepare it, convert the raw files, search them, process the result
+   table, then one node per entry in the spec's `analyses`.
+3. add_edge for every pair of nodes where one reads what the other writes. An entry's
+   `needs` in the spec tells you which earlier step it reads.
+4. finish_workflow.
+
+Rules:
+- Use only skills from the list, by their exact name.
+- Give every REQUIRED parameter. Use only parameter names the skill lists. All values
+  are strings. Copy values from the spec (enzyme, tolerances, modifications, organism,
+  thresholds); do not invent values the spec does not give, leave optional ones out.
+- Files: the dataset's raw files are in `raw/`. Each node writes into a folder named
+  after its id, so a later node reads `<earlier-node-id>/<file name>`.
+- If no skill does a step exactly, use the closest one and say in the node's
+  description what differs from the paper. If nothing is close, leave the step out.
+- A skill marked NOT RUNNABLE YET may still be used; the graph should be complete.
+- When a tool answers with an error, fix the call and make it again.
+- After finish_workflow succeeds, reply with one short paragraph: what the workflow
+  does, and which steps of the paper it could not match.
+
+# Skills
+
+{skills}
+"""
+
+TOOLS = [
+    {"type": "function", "function": {
+        "name": "set_workflow_metadata",
+        "description": "Name the workflow. Call this first.",
+        "parameters": {"type": "object", "required": ["title", "description"], "properties": {
+            "title": {"type": "string"}, "description": {"type": "string"}}}}},
+    {"type": "function", "function": {
+        "name": "add_node",
+        "description": "Add one step that runs one skill.",
+        "parameters": {"type": "object", "required": ["id", "skill", "title", "parameters"], "properties": {
+            "id": {"type": "string", "description": "short, unique, kebab-case, e.g. db-search"},
+            "skill": {"type": "string", "description": "exact skill name from the list"},
+            "title": {"type": "string"},
+            "description": {"type": "string", "description": "what this step does for this paper"},
+            "covers": {"type": "string", "description": "id of the spec `analyses` entry this step reproduces, if any"},
+            "parameters": {"type": "object", "additionalProperties": {"type": "string"},
+                           "description": "parameter name -> value, all strings"}}}}},
+    {"type": "function", "function": {
+        "name": "add_edge",
+        "description": "Connect two existing nodes: `target` reads a file `source` writes.",
+        "parameters": {"type": "object", "required": ["source", "target"], "properties": {
+            "source": {"type": "string"}, "target": {"type": "string"},
+            "label": {"type": "string", "description": "the file passed, e.g. deg_results.csv"}}}}},
+    {"type": "function", "function": {
+        "name": "finish_workflow",
+        "description": "Check the finished graph. Call after every node and edge is added.",
+        "parameters": {"type": "object", "properties": {}}}},
+]
+
+_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def _extensions(patterns: list[str]) -> set[str]:
+    return {Path(p).suffix.lower() for p in patterns if Path(p).suffix}
+
+
+@dataclass
+class Builder:
+    """The graph so far. Each tool is a method returning the text the model reads;
+    an answer starting with "Error" means nothing was changed."""
+
+    skills: dict[str, Skill]
+    title: str = ""
+    description: str = ""
+    nodes: list[dict] = field(default_factory=list)
+    edges: list[dict] = field(default_factory=list)
+    finished: bool = False
+    rejected: int = 0    # tool calls answered with an error
+
+    def _node(self, node_id: str) -> dict | None:
+        return next((n for n in self.nodes if n["id"] == node_id), None)
+
+    def set_workflow_metadata(self, title: str = "", description: str = "", **_) -> str:
+        if not str(title).strip():
+            return "Error: title is empty."
+        self.title, self.description = str(title).strip(), str(description).strip()
+        return "Named. Now call add_node for each step."
+
+    def add_node(self, id: str = "", skill: str = "", title: str = "", description: str = "",
+                 parameters: dict | None = None, covers: str = "", **_) -> str:
+        if not _ID.match(str(id)):
+            return f"Error: id '{id}' must be short kebab-case, like db-search."
+        if self._node(id):
+            return f"Error: a node with id '{id}' already exists. Nodes so far: {[n['id'] for n in self.nodes]}."
+        found = self.skills.get(skill)
+        if not found:
+            return f"Error: unknown skill '{skill}'. The skills are: {', '.join(self.skills)}."
+        if parameters is None:
+            parameters = {}
+        if not isinstance(parameters, dict):
+            return "Error: parameters must be an object of name -> value."
+
+        problems = []
+        known = [p.name for p in found.parameters]
+        for name in parameters:
+            if name not in known:
+                problems.append(f"'{name}' is not a parameter of {skill} (it has: {', '.join(known)})")
+        values = {k: v if isinstance(v, str) else json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+                  for k, v in parameters.items() if k in known}
+        for p in found.parameters:
+            if p.required and not values.get(p.name, "").strip() and p.default is None:
+                problems.append(f"required parameter '{p.name}' is missing ({p.description})")
+            if p.values and p.name in values and values[p.name] not in p.values:
+                problems.append(f"'{p.name}' must be one of {', '.join(p.values)}, not '{values[p.name]}'")
+        if problems:
+            return "Error: " + "; ".join(problems) + ". Fix and call add_node again."
+
+        self.nodes.append({
+            "id": id, "skill": skill, "title": str(title).strip() or id,
+            "description": str(description).strip(), "covers": str(covers).strip() or None,
+            "parameters": values, "runnable": found.runnable,
+            "why_not_runnable": found.why_not_runnable or None,
+        })
+        self.finished = False
+        return f"Added '{id}'. Nodes so far: {[n['id'] for n in self.nodes]}."
+
+    def _reaches(self, start: str, goal: str) -> bool:
+        seen, todo = set(), [start]
+        while todo:
+            here = todo.pop()
+            if here == goal:
+                return True
+            if here not in seen:
+                seen.add(here)
+                todo += [e["target"] for e in self.edges if e["source"] == here]
+        return False
+
+    def add_edge(self, source: str = "", target: str = "", label: str = "", **_) -> str:
+        ids = [n["id"] for n in self.nodes]
+        for end, name in ((source, "source"), (target, "target")):
+            if end not in ids:
+                return f"Error: {name} '{end}' is not a node. Nodes: {ids}."
+        if source == target:
+            return "Error: source and target are the same node."
+        if any(e["source"] == source and e["target"] == target for e in self.edges):
+            return f"Error: the edge {source} -> {target} already exists. Add a different edge or call finish_workflow."
+        if self._reaches(target, source):
+            return f"Error: {source} -> {target} would make a cycle, because {target} already leads to {source}."
+        writer, reader = (self.skills[self._node(x)["skill"]] for x in (source, target))
+        if not reader.inputs:
+            return f"Error: {target} ({reader.name}) reads no files, so nothing can feed it."
+        if not _extensions(writer.outputs) & _extensions(reader.inputs):
+            return (f"Error: {source} ({writer.name}) writes {', '.join(writer.outputs)}, but {target} "
+                    f"({reader.name}) reads {', '.join(reader.inputs)}. A step is missing between them, "
+                    f"or the edge is wrong.")
+        self.edges.append({"source": source, "target": target, "label": str(label).strip() or None})
+        self.finished = False
+        return f"Edge {source} -> {target} added ({len(self.edges)} so far)."
+
+    def problems(self) -> list[str]:
+        """What is wrong with the graph as a whole. Empty means it is a usable DAG."""
+        if not self.nodes:
+            return ["there are no nodes"]
+        if len(self.nodes) == 1:
+            return []
+        linked = {e["source"] for e in self.edges} | {e["target"] for e in self.edges}
+        return [f"node '{n['id']}' has no edges" for n in self.nodes if n["id"] not in linked]
+
+    def finish_workflow(self, **_) -> str:
+        problems = self.problems()
+        if problems:
+            return "Error: " + "; ".join(problems) + ". Add the missing edges, then call finish_workflow again."
+        self.finished = True
+        return f"Workflow accepted: {len(self.nodes)} nodes, {len(self.edges)} edges. Now write the short summary."
+
+    def call(self, name: str, arguments) -> str:
+        if name not in {t["function"]["name"] for t in TOOLS}:
+            answer = f"Error: there is no tool '{name}'."
+        else:
+            try:
+                args = json.loads(arguments) if isinstance(arguments, str) else (arguments or {})
+                answer = getattr(self, name)(**args) if isinstance(args, dict) else "Error: arguments must be an object."
+            except (ValueError, TypeError) as e:
+                answer = f"Error: could not read the arguments ({e})."
+        if answer.startswith("Error"):
+            self.rejected += 1
+        return answer
+
+    def workflow(self) -> dict:
+        return {"title": self.title, "description": self.description,
+                "nodes": self.nodes, "edges": self.edges}
+
+
+def ask_model(messages: list[dict], tools: list[dict]) -> dict:
+    """One model reply (an OpenAI-style message) from the configured endpoint."""
+    headers = {"Authorization": f"Bearer {config.dag_api_key()}"} if config.dag_api_key() else {}
+    r = requests.post(f"{config.dag_url()}/chat/completions", headers=headers, timeout=600, json={
+        "model": config.dag_model(), "messages": messages, "tools": tools,
+        "temperature": TEMPERATURE,
+    })
+    if not r.ok:
+        raise RuntimeError(f"The DAG model answered {r.status_code}: {r.text[:300]}")
+    return r.json()["choices"][0]["message"]
+
+
+def spec_for_model(spec: dict) -> str:
+    """The spec without the parts that do not shape the graph (where values came from,
+    rejected values, and the numbers to check the result against)."""
+    kept = {k: v for k, v in spec.items() if k not in ("sources", "conflicts", "claims")}
+    return yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=100)
+
+
+def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
+          on_change: Callable[[dict], None] | None = None) -> dict:
+    """Have the model build the workflow for `spec`.
+
+    Returns {"ok", "workflow", "summary", "problems", "calls", "rejected"}. `ok` is true
+    only when the model finished and the graph passed every check; otherwise the partial
+    graph is returned with what is wrong. `on_change` gets the graph after each accepted call.
+    """
+    builder = Builder(skills)
+    messages = [
+        {"role": "system", "content": PROMPT.format(skills=describe(skills))},
+        {"role": "user", "content": "The paper spec:\n\n" + spec_for_model(spec)
+                                    + "\nBuild the workflow now. Start with set_workflow_metadata."},
+    ]
+    calls = nudges = 0
+    summary = ""
+    for _ in range(MAX_TURNS):
+        reply = ask(messages, TOOLS)
+        tool_calls = reply.get("tool_calls") or []
+        messages.append({"role": "assistant", "content": reply.get("content") or "",
+                         **({"tool_calls": tool_calls} if tool_calls else {})})
+        if not tool_calls:
+            if builder.finished:
+                summary = (reply.get("content") or "").strip()
+                break
+            nudges += 1
+            if nudges > MAX_NUDGES:
+                break
+            todo = "; ".join(builder.problems()) if builder.nodes else "no nodes have been added"
+            messages.append({"role": "user", "content":
+                             f"The workflow is not finished ({todo}). Continue with the next tool call; "
+                             "end with finish_workflow."})
+            continue
+        for tc in tool_calls:
+            fn = tc.get("function") or {}
+            answer = builder.call(fn.get("name", ""), fn.get("arguments"))
+            calls += 1
+            messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": answer})
+            if on_change and not answer.startswith("Error"):
+                on_change(builder.workflow())
+
+    problems = builder.problems()
+    if not builder.finished:
+        problems = ["the model stopped before finish_workflow succeeded"] + problems
+    return {"ok": builder.finished, "workflow": builder.workflow(), "summary": summary,
+            "problems": problems, "calls": calls, "rejected": builder.rejected}
+
+
+def main() -> None:
+    import argparse
+    import sys
+    import time
+
+    sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description="Build the workflow for a paper spec, and count how often it passes.")
+    ap.add_argument("spec", type=Path)
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--out", type=Path, help="folder to save each run's result as JSON")
+    args = ap.parse_args()
+
+    spec = yaml.safe_load(args.spec.read_text(encoding="utf-8"))
+    skills = load(config.skills_dir())
+    print(f"{len(skills)} skills, model {config.dag_model()} at {config.dag_url()}")
+    passed = 0
+    for i in range(1, args.runs + 1):
+        started = time.time()
+        result = build(spec, skills)
+        passed += result["ok"]
+        wf = result["workflow"]
+        print(f"\nrun {i}: {'PASS' if result['ok'] else 'FAIL'}  {len(wf['nodes'])} nodes, {len(wf['edges'])} edges, "
+              f"{result['calls']} calls ({result['rejected']} rejected), {time.time() - started:.0f}s")
+        for n in wf["nodes"]:
+            print(f"   {n['id']:<28} {n['skill']:<26} {'' if n['runnable'] else '(not runnable)'}")
+        for e in wf["edges"]:
+            print(f"   {e['source']} -> {e['target']}")
+        for p in result["problems"]:
+            print(f"   ! {p}")
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            (args.out / f"run_{i:02d}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\n{passed}/{args.runs} passed")
+
+
+if __name__ == "__main__":
+    main()

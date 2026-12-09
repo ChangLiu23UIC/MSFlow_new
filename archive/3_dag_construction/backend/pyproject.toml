@@ -1,0 +1,57 @@
+[project]
+name = "msflow-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "pydantic>=2.10.0",
+    "pydantic-ai>=0.1.0",
+    "pydantic-settings>=2.0.0",
+    "pyyaml>=6.0",
+    "sse-starlette>=2.0.0",
+    "python-dotenv>=1.0.0",
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "matplotlib>=3.7.0",
+    "minio>=7.2.0",
+    "httpx>=0.28.0",
+    "python-multipart>=0.0.9",
+    "aiofiles>=24.0.0",
+    "sqlalchemy[asyncio]>=2.0.0",
+    "aiosqlite>=0.20.0",
+    "msflow-spec",
+]
+
+[tool.uv.sources]
+# Vendored as a wheel rather than referenced by relative path: a path source outside
+# the build context ("../../yaml_workflow_gen") cannot be resolved inside the Docker
+# image. Rebuild it with scripts/vendor-spec.sh after changing the spec engine.
+#
+# Deliberately WITHOUT the [pdf] extra: MinerU's transformers pin (huggingface-hub
+# <1.0) is incompatible with pydantic-ai 1.x (>=1.3.4). PDF extraction runs as the
+# `mineru` CLI from its own environment instead - see MSFLOW_MINERU_CMD.
+msflow-spec = { path = "vendor/msflow_spec-0.1.0-py3-none-any.whl" }
+
+[dependency-groups]
+dev = [
+    "debugpy>=1.8.0",
+    "mypy>=1.15.0",
+    "ruff>=0.9.0",
+    "types-aiofiles>=24.1.0",
+    "types-pyyaml>=6.0.12.20250915",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "SIM", "TCH", "PLC0415"]
+
+[[tool.mypy.overrides]]
+# msflow-spec ships no py.typed marker yet, so mypy cannot see through it.
+module = ["spec_gen", "spec_gen.*", "msflow_spec.*", "llm", "sdrf"]
+ignore_missing_imports = true

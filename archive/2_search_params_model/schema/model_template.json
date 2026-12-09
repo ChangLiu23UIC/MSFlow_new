@@ -1,0 +1,16 @@
+{
+  "precursor_tolerance": {"value": null, "unit": null, "evidence": null},
+  "fragment_tolerance": {"value": null, "unit": null, "evidence": null},
+  "modifications": {
+    "fixed": null,
+    "variable": null,
+    "max_variable_mods": null,
+    "evidence": null
+  },
+  "acquisition_method": {"value": null, "evidence": null},
+  "label": {"type": null, "plex": null, "evidence": null},
+  "enzyme": {"name": null, "missed_cleavages": null, "evidence": null},
+  "peptide_length": {"min": null, "max": null, "evidence": null},
+  "mz_range": {"min": null, "max": null, "evidence": null},
+  "species": {"names": null, "evidence": null}
+}
