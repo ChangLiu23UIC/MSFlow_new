@@ -85,17 +85,30 @@ def load(skills_dir: Path) -> dict[str, Skill]:
     return found
 
 
+def _first_sentence(text: str) -> str:
+    return re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+
+
 def describe(skills: dict[str, Skill]) -> str:
-    """The skills as text for the model's instructions."""
+    """The skills as text for the model's instructions.
+
+    Kept short, because a small local model has a small context: required parameters are
+    described in full, optional ones only by name and type (add_node names the allowed
+    values when a call gets one wrong).
+    """
     lines = []
     for s in skills.values():
         lines.append(f"## {s.name}" + ("" if s.runnable else f"  (NOT RUNNABLE YET: {s.why_not_runnable})"))
         lines.append(s.description)
         lines.append(f"reads: {', '.join(s.inputs) or 'nothing'} | writes: {', '.join(s.outputs) or 'nothing'}")
+        optional = []
         for p in s.parameters:
-            kind = f"one of {', '.join(p.values)}" if p.values else p.type
-            need = "REQUIRED" if p.required else "optional"
-            default = f", default {p.default}" if p.default is not None else ""
-            lines.append(f"  - {p.name} ({kind}, {need}{default}): {p.description}")
+            kind = f"one of {'/'.join(p.values)}" if p.values else p.type
+            if p.required:
+                lines.append(f"  - {p.name} ({kind}, REQUIRED): {_first_sentence(p.description)}")
+            else:
+                optional.append(f"{p.name} ({kind})")
+        if optional:
+            lines.append("  optional: " + ", ".join(optional))
         lines.append("")
     return "\n".join(lines)

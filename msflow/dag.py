@@ -28,8 +28,10 @@ import yaml
 from . import config
 from .skills import Skill, describe, load
 
-MAX_TURNS = 60        # model replies per build; a 10-step graph needs about 25 calls
+MAX_TURNS = 100       # model replies per build; a 10-step graph needs about 25 calls
+MAX_REJECTED_IN_A_ROW = 6   # the model is stuck repeating a call it cannot fix
 MAX_NUDGES = 3        # times the model may stop early before the build gives up
+MAX_REPLY_TOKENS = 1500   # one tool call is short; this stops a reply that runs away
 TEMPERATURE = 0.1     # low, so repeated builds of one spec agree with each other
 
 PROMPT = """\
@@ -53,6 +55,10 @@ Rules:
   thresholds); do not invent values the spec does not give, leave optional ones out.
 - Files: the dataset's raw files are in `raw/`. Each node writes into a folder named
   after its id, so a later node reads `<earlier-node-id>/<file name>`.
+- One node per kind of step, not one per file: a single node converts all the raw
+  files, a single node searches all of them. Make two nodes of the same skill only
+  when the spec runs an analysis separately (`run_per`).
+- Every node must be joined to the graph by at least one edge.
 - If no skill does a step exactly, use the closest one and say in the node's
   description what differs from the paper. If nothing is close, leave the step out.
 - A skill marked NOT RUNNABLE YET may still be used; the graph should be complete.
@@ -233,7 +239,7 @@ def ask_model(messages: list[dict], tools: list[dict]) -> dict:
     headers = {"Authorization": f"Bearer {config.dag_api_key()}"} if config.dag_api_key() else {}
     r = requests.post(f"{config.dag_url()}/chat/completions", headers=headers, timeout=600, json={
         "model": config.dag_model(), "messages": messages, "tools": tools,
-        "temperature": TEMPERATURE,
+        "temperature": TEMPERATURE, "max_tokens": MAX_REPLY_TOKENS,
     })
     if not r.ok:
         raise RuntimeError(f"The DAG model answered {r.status_code}: {r.text[:300]}")
@@ -261,10 +267,14 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
         {"role": "user", "content": "The paper spec:\n\n" + spec_for_model(spec)
                                     + "\nBuild the workflow now. Start with set_workflow_metadata."},
     ]
-    calls = nudges = 0
-    summary = ""
+    calls = nudges = stuck = 0
+    summary = stopped = ""
     for _ in range(MAX_TURNS):
-        reply = ask(messages, TOOLS)
+        try:
+            reply = ask(messages, TOOLS)
+        except (RuntimeError, requests.RequestException, KeyError, ValueError) as e:
+            stopped = f"the model's reply could not be used: {e}"   # e.g. its context filled up
+            break
         tool_calls = reply.get("tool_calls") or []
         messages.append({"role": "assistant", "content": reply.get("content") or "",
                          **({"tool_calls": tool_calls} if tool_calls else {})})
@@ -274,6 +284,7 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
                 break
             nudges += 1
             if nudges > MAX_NUDGES:
+                stopped = "the model stopped calling tools before the graph was finished"
                 break
             todo = "; ".join(builder.problems()) if builder.nodes else "no nodes have been added"
             messages.append({"role": "user", "content":
@@ -285,12 +296,16 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
             answer = builder.call(fn.get("name", ""), fn.get("arguments"))
             calls += 1
             messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": answer})
+            stuck = stuck + 1 if answer.startswith("Error") else 0
             if on_change and not answer.startswith("Error"):
                 on_change(builder.workflow())
+        if stuck >= MAX_REJECTED_IN_A_ROW:
+            stopped = f"the model made {stuck} rejected calls in a row"
+            break
 
     problems = builder.problems()
     if not builder.finished:
-        problems = ["the model stopped before finish_workflow succeeded"] + problems
+        problems = [stopped or f"not finished after {MAX_TURNS} replies"] + problems
     return {"ok": builder.finished, "workflow": builder.workflow(), "summary": summary,
             "problems": problems, "calls": calls, "rejected": builder.rejected}
 

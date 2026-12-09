@@ -105,6 +105,18 @@ def test_build_reports_a_model_that_stops_early():
     assert "node 'fasta' has no edges" in result["problems"]
 
 
+def test_build_survives_a_stuck_or_broken_model():
+    bad = ("add_node", {"id": "x", "skill": "nope", "parameters": {}})
+    result = dag.build({}, _skills(), ask=_script(*[bad] * 20))
+    assert not result["ok"] and "rejected calls in a row" in result["problems"][0]
+    assert result["calls"] == dag.MAX_REJECTED_IN_A_ROW
+
+    def broken(messages, tools):
+        raise RuntimeError("The DAG model answered 500")
+    result = dag.build({}, _skills(), ask=broken)
+    assert not result["ok"] and "could not be used" in result["problems"][0]
+
+
 def test_the_model_is_not_shown_sources_or_claims():
     spec = yaml.safe_load((config.ROOT / "templates" / "paper-spec.PXD043814.yaml").read_text(encoding="utf-8"))
     shown = yaml.safe_load(dag.spec_for_model(spec))
