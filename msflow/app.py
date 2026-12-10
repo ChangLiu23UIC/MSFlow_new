@@ -127,7 +127,11 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         target = (root / path).resolve()
         if root not in target.parents or not target.is_file():
             raise HTTPException(404, "No such file in this run.")
-        return FileResponse(target)
+        # A step's output is made from data nobody has vetted. Pictures may be shown; anything
+        # else is downloaded, and nothing served here may run script as this page.
+        picture = target.suffix.lower() in (".png", ".jpg", ".jpeg", ".svg")
+        return FileResponse(target, content_disposition_type="inline" if picture else "attachment", filename=target.name,
+                            headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'"})
 
     @app.get("/api/tools")
     def tools() -> dict:

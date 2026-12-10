@@ -153,6 +153,25 @@ def test_an_option_the_script_lacks_is_left_out_and_said(lib, tmp_path):
     assert any("missing_flag was left out" in note for note in final["steps"]["twice"]["wiring"])
 
 
+def test_the_workflow_cannot_point_a_step_at_files_elsewhere_or_slip_in_options(lib, tmp_path):
+    secret = tmp_path / "secret.csv"
+    secret.write_text("n\n9\n")
+    elsewhere = tmp_path / "elsewhere.csv"
+    final = go(lib, tmp_path,
+               [node("table", "make-table"),
+                node("twice", "double", input=str(secret), output=str(elsewhere), id_columns=f"Protein,--output,{elsewhere},-3")],
+               [("table", "twice")])
+    twice = final["steps"]["twice"]
+    assert twice["state"] == "done" and twice["wiring"][0] == "input = 01_table/table.csv"   # not the absolute path
+    assert not elsewhere.exists() and twice["files"] == ["02_twice/elsewhere.csv"]
+    assert "ids ['Protein', '" in twice["log"] and "'-3']" in twice["log"]                 # the option-like value is gone
+    assert any("look like options" in note for note in twice["wiring"])
+
+    # With nothing feeding it, an absolute path is still not read.
+    alone = go(lib, tmp_path / "b", [node("twice", "double", input=str(secret), output="y.csv")], [])
+    assert alone["steps"]["twice"]["state"] == "failed"
+
+
 def test_a_step_past_the_time_limit_is_stopped(lib, tmp_path):
     skill(lib, "slow", [], ["*.csv"], ["output"], """
         import argparse, time
@@ -211,6 +230,8 @@ def test_run_from_the_page_and_fetch_a_file(client):
     assert state["run"]["steps"]["twice"]["files"] == ["02_twice/y.csv"]
     got = client.get(f"/api/papers/{job['id']}/run/file", params={"path": "02_twice/y.csv"})
     assert got.status_code == 200 and got.text.split() == ["n", "1", "1"] * 2
+    assert got.headers["content-disposition"].startswith("attachment") and got.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in got.headers["content-security-policy"]
     assert client.get(f"/api/papers/{job['id']}/run/file", params={"path": "../../tools.yaml"}).status_code == 404
 
 

@@ -5,7 +5,9 @@
 
 The model chose the steps and the plain parameter values (thresholds, column names). The
 file paths it wrote are ignored: every output goes into the step's folder, and every input
-is taken from the folders of the steps that feed it. Which file went to which parameter is
+is taken from the folders of the steps that feed it (or from inputs/). The workflow comes
+from a model that read a PDF, so nothing in it may name a file elsewhere on the computer,
+and no value may pass for an option of the script. Which file went to which parameter is
 recorded with the step, because that match is a guess when a step reads two files.
 
 A step whose skill has no working script cannot run. Put its output files in its folder
@@ -36,6 +38,11 @@ _GENERIC = {"input", "inputs", "file", "path", "dir", "data", "results", "db", "
 _TRUE = {"true", "yes", "1", "on"}
 LOG, COMMAND = "_step.log", "_command.txt"
 LOG_LINES = 40
+
+
+def _looks_like_option(value: str) -> bool:
+    """'-x' or '--out' would be read by the script as an option. A negative number would not."""
+    return value.startswith("-") and not re.fullmatch(r"-\d+(\.\d+)?", value)
 
 
 def is_output(name: str) -> bool:
@@ -151,30 +158,28 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
     inputs = [n for n in declared if is_input(n)]
     names = list(dict.fromkeys(
         [n for n in declared if n in given or skill.parameter(n).required or n in outputs[:1] or n in inputs[:1]]))
-    args, notes, used = [], [], set()
+    plain, files, notes, used = [], [], [], set()   # the file options go last, so nothing can override them
     for name in names:
         flag, value = script.flag(name), given.get(name)
         if not flag:
             if name in given:
                 notes.append(f"{name} was left out: the script has no such option")
             continue
+        args = files if is_output(name) or is_input(name) else plain
         if is_output(name):
             value = folder if name.endswith("_dir") else folder / _output_name(node["id"], skill, name, value, name == outputs[0])
         elif is_input(name):
-            if Path(str(value or "")).is_absolute() and Path(str(value)).exists():
-                notes.append(f"{name} = {value} (the path in the workflow)")
-            else:
-                best = _pick(name, value, skill, [n for n in inputs if n != name], fed)
-                if not best:
-                    if skill.parameter(name).required or name == inputs[0]:
-                        return None, notes, (f"No file to give to '{name}'. It reads {', '.join(skill.inputs) or 'a file'}, "
-                                             "and no step that feeds this one wrote one.")
-                    continue
-                first = next((p for p in best if p not in used), best[0])   # two inputs never share a file if they can help it
-                used.add(first)
-                same_place = [p for p in best if p.parent == first.parent and p.suffix.lower() == first.suffix.lower()]
-                value = first.parent if name.endswith("_dir") or (name in _MANY and len(same_place) > 1) else first
-                notes.append(f"{name} = {'/'.join(Path(value).parts[-2:])}")
+            best = _pick(name, value, skill, [n for n in inputs if n != name], fed)
+            if not best:
+                if skill.parameter(name).required or name == inputs[0]:
+                    return None, notes, (f"No file to give to '{name}'. It reads {', '.join(skill.inputs) or 'a file'}, "
+                                         "and no step that feeds this one wrote one.")
+                continue
+            first = next((p for p in best if p not in used), best[0])   # two inputs never share a file if they can help it
+            used.add(first)
+            same_place = [p for p in best if p.parent == first.parent and p.suffix.lower() == first.suffix.lower()]
+            value = first.parent if name.endswith("_dir") or (name in _MANY and len(same_place) > 1) else first
+            notes.append(f"{name} = {'/'.join(Path(value).parts[-2:])}")
         if flag in script.switches:
             if str(value).strip().lower() in _TRUE:
                 args.append(flag)
@@ -183,10 +188,15 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
             continue
         many = [str(v).strip() for v in value] if isinstance(value, (list, tuple)) else None
         if flag in script.lists:     # the model writes "a,b,c"; the script wants a b c
-            args += [flag, *(many or [v.strip() for v in str(value).split(",") if v.strip()])]
-        else:
-            args += [flag, ",".join(many) if many else str(value)]
-    return [python, str(script.path), *args], notes, ""
+            items = many or [v.strip() for v in str(value).split(",") if v.strip()]
+            kept = [v for v in items if not _looks_like_option(v)]
+            if len(kept) < len(items):
+                notes.append(f"{name}: left out {len(items) - len(kept)} value(s) that look like options")
+            if kept:
+                args += [flag, *kept]
+        else:                        # --flag=value: the value can never be read as another option
+            args.append(f"{flag}={','.join(many) if many else value}")
+    return [python, str(script.path), *plain, *files], notes, ""
 
 
 def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Path, tools: dict,
