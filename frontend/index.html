@@ -95,8 +95,11 @@
   .canvas-wrap { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 16px; }
   .canvas { position: relative; margin: 0 auto; }
   .canvas svg { position: absolute; inset: 0; overflow: visible; }
-  .edge { fill: none; stroke: #7E939A; stroke-width: 1.5; }
-  .node { position: absolute; width: 164px; height: 76px; padding: 8px 10px 8px 14px; text-align: left; background: var(--sheet); border: 1px solid #9FB0B6; border-radius: 6px; overflow: hidden; animation: appear .35s ease-out both; transition: left .3s ease, top .3s ease; }
+  .edge { fill: none; stroke: #7E939A; stroke-width: 1.5; transition: opacity .15s ease; }
+  .edge.on { stroke: var(--petrol); stroke-width: 2.2; }
+  .focus .edge:not(.on) { opacity: .13; }
+  .focus .node:not(.on) { opacity: .35; }
+  .node { position: absolute; width: 164px; height: 76px; padding: 8px 10px 8px 14px; text-align: left; background: var(--sheet); border: 1px solid #9FB0B6; border-radius: 6px; overflow: hidden; animation: appear .35s ease-out both; transition: left .3s ease, top .3s ease, opacity .15s ease; }
   .node::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--petrol); }
   .node b, .node small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .node b { font-weight: 600; font-size: 13.5px; line-height: 1.3; }
@@ -194,13 +197,14 @@
 
 </main>
 
+<script src="dagre.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const WEAK = new Set(['default', 'fixed']);
 const TABS = { flow: 'tabFlow', spec: 'tabSpec', md: 'tabMd' };
 let job = null, timer = null, mdLoaded = false, tab = 'md';
 let specVersion = 0, specText = null;        // the spec as last loaded from or sent to the server
-let els = {}, drawn = '', picked = null, buildWas = '';
+let els = {}, drawn = '', picked = null, hovered = null, buildWas = '';
 
 function show(name) {
   tab = name;
@@ -210,40 +214,49 @@ function show(name) {
   if (job) $('mdLink').href = `/api/papers/${job.id}/${name === 'spec' ? 'spec' : 'markdown'}`;
 }
 
-// --- the workflow graph: one row per depth, wide rows wrap, edges run downwards ---
-const NW = 164, NH = 76, GAPX = 34, GAPY = 40, PAD = 24, PER_ROW = 4;
+// --- the workflow graph: dagre places the steps in layers and gives each link a path clear of them ---
+const NW = 164, NH = 76, PAD = 24;
 
 function layout(wf) {
-  const ids = new Set(wf.nodes.map(n => n.id)), parents = {}, depth = {};
-  wf.nodes.forEach(n => parents[n.id] = []);
-  wf.edges.forEach(e => { if (ids.has(e.source) && ids.has(e.target)) parents[e.target].push(e.source); });
-  const depthOf = (id, seen = new Set()) => {
-    if (depth[id] === undefined) {
-      if (seen.has(id)) return 0;                       // a cycle cannot happen, but never hang on one
-      seen.add(id);
-      depth[id] = parents[id].length ? 1 + Math.max(...parents[id].map(p => depthOf(p, seen))) : 0;
-    }
-    return depth[id];
-  };
-  const levels = [];
-  wf.nodes.forEach(n => (levels[depthOf(n.id)] ??= []).push(n.id));
-  const col = {}, rows = [];
-  for (const level of levels.filter(Boolean)) {
-    const mean = id => parents[id].length ? parents[id].reduce((a, p) => a + col[p], 0) / parents[id].length : Infinity;
-    const order = level.map((id, i) => [id, mean(id), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
-    for (let i = 0; i < order.length; i += PER_ROW) rows.push(order.slice(i, i + PER_ROW));
-    order.forEach((id, i) => col[id] = i % PER_ROW);
-  }
-  const widest = Math.max(1, ...rows.map(r => r.length)), step = NW + GAPX, pos = {};
-  rows.forEach((row, r) => row.forEach((id, i) => {
-    col[id] = i + (widest - row.length) / 2;            // centre short rows under wide ones
-    pos[id] = { x: PAD + col[id] * step, y: PAD + r * (NH + GAPY), row: r };
-  }));
-  const lanes = rows.map(row => {                       // the clear x positions beside and between a row's steps
-    const xs = row.map(id => pos[id].x);
-    return [xs[0] - GAPX / 2, ...xs.map(x => x + NW + GAPX / 2)];
+  const g = new dagre.graphlib.Graph({ multigraph: true });
+  g.setGraph({ rankdir: 'TB', nodesep: 34, edgesep: 16, ranksep: 46, marginx: PAD, marginy: PAD });
+  g.setDefaultEdgeLabel(() => ({}));
+  wf.nodes.forEach(n => g.setNode(n.id, { width: NW, height: NH }));
+  const links = wf.edges.filter(e => g.hasNode(e.source) && g.hasNode(e.target) && e.source !== e.target);
+  links.forEach((e, i) => g.setEdge(e.source, e.target, {}, 'e' + i));
+  dagre.layout(g);
+  const pos = {};
+  wf.nodes.forEach(n => { const d = g.node(n.id); pos[n.id] = { x: d.x - NW / 2, y: d.y - NH / 2 }; });
+  const paths = links.map((e, i) => {                   // leave by the bottom edge and arrive at the top, never through a side
+    const pts = g.edge(e.source, e.target, 'e' + i).points.slice(1, -1), a = g.node(e.source), b = g.node(e.target);
+    const near = (n, to) => n.x + Math.max(-NW / 2 + 16, Math.min(NW / 2 - 16, to.x - n.x));
+    const first = pts[0] || b, last = pts[pts.length - 1] || a;
+    return { ...e, points: [{ x: near(a, first), y: a.y + NH / 2 }, ...pts, { x: near(b, last), y: b.y - NH / 2 - 2 }] };
   });
-  return { pos, lanes, width: PAD * 2 + widest * step - GAPX, height: PAD * 2 + Math.max(1, rows.length) * (NH + GAPY) - GAPY };
+  return { pos, paths, width: Math.max(g.graph().width, NW + PAD * 2), height: Math.max(g.graph().height, NH + PAD * 2) };
+}
+
+// A smooth line through the points dagre gives a link.
+function curve(pts) {
+  const mid = (a, b) => `${(a.x + b.x) / 2} ${(a.y + b.y) / 2}`;
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  if (pts.length < 3) return d + `L${pts[pts.length - 1].x} ${pts[pts.length - 1].y}`;
+  d += `L${mid(pts[0], pts[1])}`;
+  for (let i = 1; i < pts.length - 1; i++) d += `Q${pts[i].x} ${pts[i].y} ${mid(pts[i], pts[i + 1])}`;
+  return d + `L${pts[pts.length - 1].x} ${pts[pts.length - 1].y}`;
+}
+
+// Pointing at a step, or picking it, keeps its own links and neighbours and fades the rest.
+function focus() {
+  const id = hovered || picked, canvas = $('canvas'), near = new Set([id]);
+  canvas.classList.toggle('focus', !!id);
+  canvas.querySelectorAll('path.edge').forEach(p => {
+    const on = !!id && (p.dataset.s === id || p.dataset.t === id);
+    if (on) { near.add(p.dataset.s); near.add(p.dataset.t); }
+    p.classList.toggle('on', on);
+    p.setAttribute('marker-end', on ? 'url(#tipOn)' : 'url(#tip)');
+  });
+  for (const [k, d] of Object.entries(els)) d.classList.toggle('on', !!id && near.has(k));
 }
 
 function drawFlow(wf) {
@@ -251,7 +264,7 @@ function drawFlow(wf) {
   const key = JSON.stringify(wf);
   if (key === drawn) return;
   drawn = key;
-  const { pos, lanes, width, height } = layout(wf), canvas = $('canvas'), keep = new Set(wf.nodes.map(n => n.id));
+  const { pos, paths, width, height } = layout(wf), canvas = $('canvas'), keep = new Set(wf.nodes.map(n => n.id));
   canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
   for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }
   for (const n of wf.nodes) {
@@ -259,6 +272,8 @@ function drawFlow(wf) {
     if (!d) {
       d = els[n.id] = document.createElement('button');
       d.type = 'button'; d.onclick = () => pick(n.id);
+      d.onmouseenter = d.onfocus = () => { hovered = n.id; focus(); };
+      d.onmouseleave = d.onblur = () => { if (hovered === n.id) { hovered = null; focus(); } };
       canvas.appendChild(d);
     }
     d.className = 'node' + (n.runnable === false ? ' skip' : '');
@@ -267,26 +282,13 @@ function drawFlow(wf) {
     d.innerHTML = `<b>${esc(n.title)}</b><small>${esc(n.skill)}</small><em>${n.runnable === false ? 'Not runnable yet' : count(Object.keys(n.parameters || {}).length, 'parameter')}</em>`;
     d.style.left = pos[n.id].x + 'px'; d.style.top = pos[n.id].y + 'px';
   }
-  const svg = $('edges'), used = {};
+  const svg = $('edges'), tip = (id, fill) => `<marker id="${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="${fill}"/></marker>`;
   svg.setAttribute('width', width); svg.setAttribute('height', height);
-  svg.innerHTML = '<defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7E939A"/></marker></defs>' +
-    wf.edges.filter(e => pos[e.source] && pos[e.target]).map(e => {
-      const a = pos[e.source], b = pos[e.target];
-      const x2 = b.x + NW / 2, y2 = b.y - 2;
-      let x = a.x + NW / 2, y = a.y + NH, d = `M${x} ${y}`;
-      const curve = (tx, ty) => { const m = (y + ty) / 2; d += `C${x} ${m} ${tx} ${m} ${tx} ${ty}`; x = tx; y = ty; };
-      for (let r = a.row + 1; r < b.row; r++) {             // a link that skips a row goes round its steps, never behind them
-        const want = x + (x2 - x) / (b.row - r + 1);
-        const lane = lanes[r].reduce((best, l) => Math.abs(l - want) < Math.abs(best - want) ? l : best);
-        const n = used[r + ':' + lane] = (used[r + ':' + lane] || 0) + 1;
-        const lx = lane + [0, -7, 7, -14, 14][(n - 1) % 5], top = PAD + r * (NH + GAPY);
-        curve(lx, top - 6);
-        d += `V${top + NH + 6}`; y = top + NH + 6;
-      }
-      curve(x2, y2);
-      return `<path class="edge" marker-end="url(#tip)" d="${d}">${e.label ? `<title>${esc(e.label)}</title>` : ''}</path>`;
-    }).join('');
+  svg.innerHTML = `<defs>${tip('tip', '#7E939A')}${tip('tipOn', '#0D5C6E')}</defs>` + paths.map(e =>
+    `<path class="edge" data-s="${esc(e.source)}" data-t="${esc(e.target)}" marker-end="url(#tip)" d="${curve(e.points)}">${e.label ? `<title>${esc(e.label)}</title>` : ''}</path>`).join('');
+  if (hovered && !keep.has(hovered)) hovered = null;
   if (picked && !keep.has(picked)) picked = null;
+  focus();
   detail(wf);
 }
 
@@ -295,6 +297,7 @@ const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function pick(id) {
   picked = picked === id ? null : id;
   for (const [k, d] of Object.entries(els)) d.setAttribute('aria-pressed', k === picked);
+  focus();
   detail(job && job.workflow);
 }
 
