@@ -66,6 +66,30 @@ def test_finish_needs_every_node_connected():
     assert not b.finished
 
 
+def test_finish_needs_the_search_fed_both_spectra_and_a_database():
+    b = dag.Builder(_skills())
+    b.add_node(id="fasta", skill="download-fasta", parameters={"organism": "Homo sapiens"})
+    b.add_node(id="decoys", skill="add-reverse-decoys", parameters={})
+    b.add_node(id="convert", skill="raw-to-mzml", parameters={})
+    assert b.add_node(id="search", skill="mzml-database-search", parameters={}).startswith("Added")
+    b.add_edge("fasta", "decoys")
+    b.add_edge("convert", "search")
+    # Every node has an edge, but the decoy database goes nowhere and the search has no database.
+    answer = b.finish_workflow()
+    assert "node 'search' reads a sequence database but no edge gives it one" in answer
+    assert "add an edge from 'decoys' to 'search'" in answer and not b.finished
+    b.add_edge("decoys", "search")
+    assert b.finish_workflow().startswith("Workflow accepted")
+
+
+def test_a_missing_kind_is_only_asked_for_when_some_step_writes_it():
+    b = dag.Builder(_skills())
+    b.add_node(id="convert", skill="raw-to-mzml", parameters={})
+    b.add_node(id="search", skill="mzml-database-search", parameters={})
+    assert b.add_edge("convert", "search").startswith("Edge")
+    assert b.problems() == []        # no step makes a database, so the file is taken as given
+
+
 def _script(*calls):
     """A stand-in model that makes the given tool calls, one per reply, then sums up."""
     queue = list(calls)

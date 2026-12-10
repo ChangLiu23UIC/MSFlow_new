@@ -45,7 +45,9 @@ Work only through the tools, one call at a time, in this order:
    database, prepare it, convert the raw files, search them, process the result
    table, then one node per entry in the spec's `analyses`.
 3. add_edge for every pair of nodes where one reads what the other writes. An entry's
-   `needs` in the spec tells you which earlier step it reads.
+   `needs` in the spec tells you which earlier step it reads. A step that reads two
+   kinds of file needs an edge for each: the database search reads the spectra AND the
+   prepared sequence database, so it has two incoming edges.
 4. finish_workflow.
 
 Rules:
@@ -99,6 +101,10 @@ TOOLS = [
         "description": "Check the finished graph. Call after every node and edge is added.",
         "parameters": {"type": "object", "properties": {}}}},
 ]
+
+# File kinds a step cannot do without. A search reads spectra AND a sequence database, so
+# one edge into it is not enough. Tables and figures stand in for each other: not checked.
+_NEEDED = {"a sequence database": {".fasta", ".fa", ".faa"}, "spectra": {".mzml"}}
 
 _ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -207,7 +213,23 @@ class Builder:
         if len(self.nodes) == 1:
             return []
         linked = {e["source"] for e in self.edges} | {e["target"] for e in self.edges}
-        return [f"node '{n['id']}' has no edges" for n in self.nodes if n["id"] not in linked]
+        problems = [f"node '{n['id']}' has no edges" for n in self.nodes if n["id"] not in linked]
+        writes = {n["id"]: _extensions(self.skills[n["skill"]].outputs) for n in self.nodes}
+        for n in self.nodes:
+            reads = _extensions(self.skills[n["skill"]].inputs)
+            fed = {ext for e in self.edges if e["target"] == n["id"] for ext in writes[e["source"]]}
+            for kind, extensions in _NEEDED.items():
+                if not reads & extensions or fed & extensions:
+                    continue
+                # Another step writes that kind and nothing connects it here: an edge is missing.
+                # Prefer a writer whose output nobody reads yet (the last step of its chain).
+                writers = [m["id"] for m in self.nodes if m is not n and writes[m["id"]] & extensions
+                           and not self._reaches(n["id"], m["id"])]
+                unused = [w for w in writers if not any(e["source"] == w for e in self.edges)]
+                if writers:
+                    problems.append(f"node '{n['id']}' reads {kind} but no edge gives it one; "
+                                    f"add an edge from '{(unused or writers)[-1]}' to '{n['id']}'")
+        return problems
 
     def finish_workflow(self, **_) -> str:
         problems = self.problems()
