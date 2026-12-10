@@ -14,6 +14,10 @@ from msflow.pdf import Block, Document
 
 RECORD = json.loads((Path(__file__).parent / "paper_model_PXD043814.json").read_text(encoding="utf-8"))
 PDF = b"%PDF-1.4 fake"
+READING = {"processing": {"software": "MaxQuant", "normalization": "vsn"}, "conditions": {"drug": "treated", "dmso": "vehicle"},
+           "comparisons": [{"id": "drug_vs_dmso", "numerator": "drug", "denominator": "dmso"}], "dropped": [],
+           "analyses": [{"id": "differential", "type": "differential_abundance", "needs": ["processing"], "test": "limma"},
+                        {"id": "volcano", "type": "volcano_plot", "needs": ["differential"]}]}
 WORKFLOW = {"title": "W", "description": "", "edges": [{"source": "convert", "target": "db-search", "label": None}],
             "nodes": [{"id": "convert", "skill": "raw-to-mzml", "title": "Convert", "parameters": {}},
                       {"id": "db-search", "skill": "mzml-database-search", "title": "Search", "parameters": {}}]}
@@ -107,7 +111,8 @@ def client(tmp_path, monkeypatch):
         return {"ok": True, "workflow": WORKFLOW, "summary": "Searches the raw files.",
                 "problems": [], "calls": 4, "rejected": 1}
 
-    runner = Runner(read_pdf=lambda path: doc("Data are on PRIDE: PXD043814."), fetch=fetch, build=build)
+    runner = Runner(read_pdf=lambda path: doc("Data are on PRIDE: PXD043814."), fetch=fetch, build=build,
+                    read_analyses=lambda markdown: READING)
     c = TestClient(create_app(runner))
     c.runner, c.calls, c.builds = runner, calls, builds
     return c
@@ -255,8 +260,9 @@ def test_upload_builds_the_workflow_from_the_spec(client):
                                     "state": "done", "detail": "Drew 2 steps, 1 link"}
     assert state["workflow"] == WORKFLOW
     assert state["build"] == {"ok": True, "summary": "Searches the raw files.", "problems": [],
-                              "calls": 4, "rejected": 1, "no_analyses": True}
+                              "calls": 4, "rejected": 1, "no_analyses": False}
     assert client.builds[0]["search"]["enzyme"] == "Trypsin/P"   # built from the spec just written
+    assert [a["id"] for a in client.builds[0]["analyses"]] == ["differential", "volcano"]
 
 
 def test_unfinished_graph_is_kept_and_reported(client):
@@ -291,13 +297,14 @@ def test_no_build_without_search_settings(client):
 def test_edited_spec_is_saved_and_rebuilt(client):
     state = upload(client)
     edited = yaml.safe_load(client.get(f"/api/papers/{state['id']}/spec").text)
-    edited["analyses"] = [{"id": "differential", "type": "differential_abundance", "needs": ["processing"]}]
+    edited["analyses"].append({"id": "pca", "type": "pca", "needs": ["processing"]})
+    edited["claims"] = [{"id": "c1", "expect": 838}]
     text = yaml.safe_dump(edited, sort_keys=False)
 
     r = client.post(f"/api/papers/{state['id']}/workflow", json={"spec": text})
     assert r.status_code == 200
     after = finished(client, state["id"])
-    assert len(client.builds) == 2 and client.builds[1]["analyses"][0]["id"] == "differential"
+    assert len(client.builds) == 2 and client.builds[1]["analyses"][2]["id"] == "pca"
     assert after["build"]["no_analyses"] is False
     assert after["spec"]["missing"] == state["spec"]["missing"] - 1
     assert after["spec"]["version"] == state["spec"]["version"] + 1
@@ -345,3 +352,35 @@ def test_a_new_accession_clears_the_old_workflow(client):
     client.post(f"/api/papers/{state['id']}/accession", json={"accession": "PXD000001"})
     after = finished(client, state["id"])
     assert after["dataset"]["accession"] == "PXD000001" and after["workflow"] is None
+
+
+# --- step 4: the analyses read from the paper --------------------------------
+
+def test_analyses_go_into_the_spec_and_onto_the_page(client):
+    state = upload(client)
+    assert step(state, "analyses")["state"] == "done"
+    assert step(state, "analyses")["detail"] == "Found 2: differential, volcano"
+    assert [a["id"] for a in state["analyses"]["items"]] == ["differential", "volcano"]
+    s = yaml.safe_load(client.get(f"/api/papers/{state['id']}/spec").text)
+    assert s["processing"]["normalization"] == "vsn" and s["design"]["conditions"]["dmso"] == "vehicle"
+    assert s["sources"]["analyses"] == "paper_llm" and s["sources"]["processing"] == "paper_llm"
+    assert not {"analyses", "processing"} & {m["field"] for m in s["missing"]}
+
+
+def test_failed_reading_still_builds_the_workflow(client):
+    def down(markdown):
+        raise RuntimeError("The model that reads the paper is not answering")
+    client.runner.read_analyses = down
+    state = upload(client)
+    assert step(state, "analyses")["state"] == "failed" and "not answering" in step(state, "analyses")["detail"]
+    assert step(state, "build")["state"] == "done" and state["status"] == "done"
+    assert state["analyses"] is None and state["build"]["no_analyses"] is True
+    assert client.builds[0]["analyses"] is None
+
+
+def test_paper_with_no_analyses_says_so(client):
+    client.runner.read_analyses = lambda markdown: {"processing": None, "conditions": None, "comparisons": None,
+                                                    "analyses": None, "dropped": []}
+    state = upload(client)
+    assert step(state, "analyses")["detail"].startswith("Found none")
+    assert state["analyses"]["items"] == [] and state["build"]["no_analyses"] is True

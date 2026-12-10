@@ -8,19 +8,25 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
 2. **Find the dataset**: the PXD accession the paper names most often.
 3. **Get the search settings** for that PXD from the Paper_model service (fine-tuned Granite).
 
-4. **Build the workflow graph** from the paper spec (`msflow/dag.py`): Gemma 4 E4B calls
-   four checked tools to add skills and connect them. On the page this runs by itself
-   after step 3 and the graph is drawn as it grows; click a step to see its parameters.
-   The Spec tab is editable: change the spec, press **Rebuild workflow**, and the edit is
-   saved and the graph built again. From the command line:
+4. **Work out the analyses** (`msflow/analyses.py`): Gemma 4 E4B reads the parts of the
+   paper about data analysis and the figure captions, and fills in `processing`,
+   `design.conditions`, `design.comparisons` and `analyses` in the spec. Code checks the
+   answer: an analysis is kept only if the paper uses the words for it, and a plot named
+   in a figure caption is added when the model overlooked it. It is a small model, so
+   check what it found (left side of the page, "After the search").
+5. **Build the workflow graph** from the paper spec (`msflow/dag.py`): Gemma calls four
+   checked tools to add skills and connect them. On the page the graph is drawn as it
+   grows; click a step to see its parameters. The Spec tab is editable: change the
+   spec, press **Rebuild workflow**, and the edit is saved and the graph built again.
+   From the command line:
    `python -m msflow.dag templates/paper-spec.PXD043814.yaml --runs 10`.
    On the sample spec 8 of 10 builds passed the graph checks (2026-12-09); the parameter
    values it fills in are not yet reliable.
 
-Working out the analyses from the paper is not built yet, so an uploaded paper's spec
-has no `analyses` and its graph stops after the database search until you add them in
-the Spec tab (see `templates/paper-spec.PXD043814.yaml` for the format). Running the
-graph and chat are not built yet either.
+Not read from the paper yet: the acquisition method, the sample files and which sample
+belongs to which condition (so the sample names in a differential test are made up),
+and the numbers to check a reproduction against. Running the graph and chat are not
+built yet either.
 
 ## Run it
 
@@ -31,7 +37,7 @@ Three processes. Paper_model needs the GPU and its own environment, so it stays 
 cd G:\UIC_PHD\Paper_model
 .venv-win\Scripts\python serve.py --port 8010
 
-# 2. Gemma for the workflow graph (llama.cpp; the first run downloads about 8 GB)
+# 2. Gemma for the analyses and the workflow graph (llama.cpp; the first run downloads about 8 GB)
 $env:LLAMA_CACHE = "G:\UIC_PHD\Paper_model\models\gguf"
 E:\llama-b9101-bin-win-cuda-13.1-x64\llama-server.exe -hf ggml-org/gemma-4-E4B-it-GGUF `
   --no-mmproj --jinja --reasoning off -c 24576 -np 1 -ngl 99 --host 127.0.0.1 --port 8020
@@ -50,7 +56,7 @@ MSFlow needs `fastapi uvicorn python-multipart requests` and a `mineru` executab
 |---|---|---|
 | `MSFLOW_PAPER_MODEL_URL` | Paper_model base URL | `http://127.0.0.1:8010` |
 | `MSFLOW_MINERU_CMD` | MinerU executable, if not on PATH | `mineru` on PATH |
-| `MSFLOW_DAG_URL` | OpenAI-style endpoint of the model that builds the graph | `http://127.0.0.1:8020/v1` |
+| `MSFLOW_DAG_URL` | OpenAI-style endpoint of the model that reads the analyses and builds the graph | `http://127.0.0.1:8020/v1` |
 | `MSFLOW_DAG_MODEL` | Model name sent to that endpoint | `gemma-4-E4B-it` |
 | `MSFLOW_DAG_API_KEY` | Only for a hosted model | none |
 | `MSFLOW_SKILLS` | Folder of skills | `skills/` |

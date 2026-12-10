@@ -156,7 +156,7 @@
   <section class="pane centre">
     <div class="drop" id="drop">
       <h1>Drop a paper to reproduce it</h1>
-      <p>MSFlow reads the PDF, finds its dataset on PRIDE, gets the search settings the authors used, and draws the workflow.</p>
+      <p>MSFlow reads the PDF, finds its dataset on PRIDE, gets the search settings and the analyses the authors ran, and draws the workflow.</p>
       <button class="primary" id="choose">Choose a PDF</button>
       <input type="file" id="file" accept="application/pdf,.pdf" hidden>
       <p class="or"><button class="plain" id="sample">or use the sample paper</button></p>
@@ -196,7 +196,6 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const LATER = ['Work out the analyses', 'Not built yet. Add them to the spec by hand for now.'];
 const WEAK = new Set(['default', 'fixed']);
 const TABS = { flow: 'tabFlow', spec: 'tabSpec', md: 'tabMd' };
 let job = null, timer = null, mdLoaded = false, tab = 'md';
@@ -301,7 +300,7 @@ function detail(wf) {
 
 function notice(state) {
   const b = state.build, step = state.steps.find(s => s.key === 'build'), el = $('notice');
-  const gap = b && b.no_analyses ? ' The spec lists no analyses, so the graph stops where the paper\'s own analyses would begin. Add them under <code>analyses</code> in the Spec tab, then rebuild.' : '';
+  const gap = b && b.no_analyses ? ' No analyses were found in the paper, so the graph stops where they would begin. Add them under <code>analyses</code> in the Spec tab, then rebuild.' : '';
   let cls = '', html = 'The workflow is drawn here once the search settings arrive.';
   if (step.state === 'running') html = `Building the workflow: ${esc(step.detail)}. This takes a minute or two.`;
   else if (b && b.ok) { cls = ' good'; html = `<strong>${esc(step.detail)}.</strong> ${esc(b.summary)}${gap} Click a step to see its parameters.`; }
@@ -315,9 +314,7 @@ const chips = list => (list || []).map(s => `<span class="src${WEAK.has(s) ? ' w
 
 function render(state) {
   job = state;
-  const items = state.steps.map(s => `<li class="${s.state}">${esc(s.label)}${s.detail ? `<small>${esc(s.detail)}</small>` : ''}</li>`);
-  items.splice(state.steps.findIndex(s => s.key === 'build'), 0, `<li class="later">${LATER[0]}<small>${LATER[1]}</small></li>`);
-  $('steps').innerHTML = items.join('');
+  $('steps').innerHTML = state.steps.map(s => `<li class="${s.state}">${esc(s.label)}${s.detail ? `<small>${esc(s.detail)}</small>` : ''}</li>`).join('');
 
   const stuck = state.status === 'failed' && state.steps.some(s => s.state === 'failed' && (s.key === 'dataset' || s.key === 'search'));
   $('fix').hidden = !stuck;
@@ -343,6 +340,16 @@ function render(state) {
       state.search.rows.map(r => `<span class="k">${esc(r.label)}</span><span>${esc(r.value)} ${chips(r.sources)}</span>` +
         (r.note ? `<span class="note">${esc(r.note)}</span>` : '')).join('') +
       `</div><p class="legend">Grey tags were not found for this dataset and are standard values.</p></section>`;
+  }
+  if (state.analyses) {
+    const p = state.analyses.processing || {}, label = t => t.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+    const prep = [['Software', p.software], ['Quantity', p.quantity], ['Normalisation', p.normalization], ['Log transform', p.log_transform],
+                  ['Imputation', p.imputation], ['Filters', (p.filters || []).join('; ')]].filter(r => r[1]);
+    html += `<section class="fact"><h3>After the search</h3><div class="rows">` +
+      prep.map(([k, v]) => `<span class="k">${k}</span><span>${esc(v)}</span>`).join('') +
+      state.analyses.items.map(a => `<span class="k">${esc(label(a.type))}</span><span>${esc([a.test, a.alpha && `alpha ${a.alpha}`, a.fold_change_min && `fold change ${a.fold_change_min}`, a.reported_in].filter(Boolean).join(', ') || 'No details found')}</span>` +
+        (a.note ? `<span class="note">${esc(a.note)}</span>` : '')).join('') +
+      `</div><p class="legend">${state.analyses.items.length || prep.length ? 'A small model read these from the paper. Check them, and correct them in the Spec tab.' : 'The model found nothing in the paper. Add the analyses in the Spec tab.'}</p></section>`;
   }
   $('facts').innerHTML = html;
 

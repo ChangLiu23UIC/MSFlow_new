@@ -26,7 +26,8 @@ _DOI = re.compile(r"\b10\.(?!6019/)\d{4,9}/[-._;()/:A-Za-z0-9]+[A-Za-z0-9]")
 _SOURCE = {"protocol": "pride_protocol", "api": "pride", "sdrf": "sdrf",
            "default": "default", "fixed": "default"}
 
-_STEP4 = "read from the paper in step 4, which is not built yet"
+_STEP4 = "reading this from the paper is not built yet"
+_NOT_FOUND = "the model that reads the paper did not find it"
 _WHY = {  # longest matching prefix wins
     "paper.doi": "no DOI on the first page of the PDF",
     "paper.title": "MinerU found no title",
@@ -36,14 +37,16 @@ _WHY = {  # longest matching prefix wins
     "dataset.file_format": "listing the files on PRIDE is not built yet",
     "acquisition": _STEP4,
     "design": _STEP4,
+    "design.conditions": _NOT_FOUND,
+    "design.comparisons": _NOT_FOUND,
     "design.quantification.strategy": "Paper_model did not return it",
     "design.quantification.plex": "Paper_model did not return it",
     "database": _STEP4,
     "database.proteomes": "Paper_model did not return a species",
     "search": "Paper_model did not return it",
     "search.paper_engine": _STEP4,
-    "processing": _STEP4,
-    "analyses": _STEP4,
+    "processing": _NOT_FOUND,
+    "analyses": _NOT_FOUND,
     "claims": _STEP4,
 }
 
@@ -159,11 +162,12 @@ def _why(path: str) -> str:
 
 
 def build(title: str | None, filename: str, front_text: str,
-          accession: str | None, record: dict | None) -> dict:
-    """The spec as far as steps 1-3 can fill it.
+          accession: str | None, record: dict | None, reading: dict | None = None) -> dict:
+    """The spec as far as steps 1-4 can fill it.
 
     `front_text` is the start of the paper (for its DOI); `record` is the Paper_model
-    record for `accession`, or None when that step did not succeed.
+    record for `accession`, or None when that step did not succeed; `reading` is what
+    `analyses.read` found in the paper, or None when that step did not run or failed.
     """
     spec = _skeleton()
     sources: dict[str, str] = {}
@@ -216,6 +220,12 @@ def build(title: str | None, filename: str, front_text: str,
                 conflicts.append({"field": "database.proteomes", "used": ", ".join(names),
                                   "other": ", ".join(alt), "other_source": _SOURCE.get(other, other)})
 
+    for path, key in (("design.conditions", "conditions"), ("design.comparisons", "comparisons"),
+                      ("processing", "processing"), ("analyses", "analyses")):
+        if (reading or {}).get(key):
+            _put(spec, path, reading[key])
+            sources[path] = "paper_llm"
+
     spec["missing"] = [{"field": p, "why": _why(p)} for p in _nulls(spec)]
     spec["conflicts"] = conflicts
     spec["sources"] = sources
@@ -223,9 +233,11 @@ def build(title: str | None, filename: str, front_text: str,
 
 
 _HEADER = """\
-# MSFlow paper spec. Written automatically by steps 1-3 (read the PDF, find the
-# dataset, get the search settings). A field is a value or null; every null is
-# listed under `missing`; where each value came from is under `sources`.
+# MSFlow paper spec. Written automatically by steps 1-4 (read the PDF, find the
+# dataset, get the search settings, work out the analyses). A field is a value or
+# null; every null is listed under `missing`; where each value came from is under
+# `sources`. Values from `paper_llm` were read from the paper by a small model:
+# check them, and correct them here before rebuilding the workflow.
 """
 
 

@@ -14,10 +14,10 @@ from typing import Callable
 
 import yaml
 
-from . import config, dag, paper, pdf, search_params, skills, spec
+from . import analyses, config, dag, paper, pdf, search_params, skills, spec
 
 STEPS = [("read", "Read the PDF"), ("dataset", "Find the dataset"), ("search", "Get the search settings"),
-         ("build", "Draw the workflow")]
+         ("analyses", "Work out the analyses"), ("build", "Draw the workflow")]
 
 
 class Job:
@@ -32,13 +32,13 @@ class Job:
             "id": self.id, "filename": filename, "status": "running",
             "steps": [{"key": k, "label": label, "state": "pending", "detail": ""} for k, label in STEPS],
             "paper": None, "dataset": None, "search": None, "spec": None,
-            "workflow": None, "build": None,
+            "analyses": None, "workflow": None, "build": None,
         }
         self._spec_version = 0
 
-    def write_spec(self, accession: str | None, record: dict | None) -> None:
+    def write_spec(self, accession: str | None, record: dict | None, reading: dict | None = None) -> None:
         """The paper spec as far as the steps got, kept on the job and saved to disk."""
-        built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record)
+        built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record, reading)
         self._save_spec(spec.to_yaml(built), len(built["missing"]), len(built["conflicts"]))
 
     def replace_spec(self, text: str) -> None:
@@ -78,11 +78,12 @@ class Job:
 
 
 class Runner:
-    """The steps themselves. `read_pdf`, `fetch` and `build` are parameters so tests can
-    run without MinerU, the Paper_model service or the model that builds the graph."""
+    """The steps themselves. `read_pdf`, `fetch`, `read_analyses` and `build` are parameters
+    so tests can run without MinerU, the Paper_model service or the model behind steps 4 and 5."""
 
     def __init__(self, read_pdf: Callable | None = None, fetch: Callable | None = None,
-                 build: Callable | None = None):
+                 build: Callable | None = None, read_analyses: Callable | None = None):
+        self.read_analyses = read_analyses or analyses.read
         self.read_pdf = read_pdf or (lambda path: pdf.parse_pdf(path, cache_dir=config.data_dir() / "pdf_cache"))
         self.fetch = fetch or search_params.fetch
         self.build = build or (lambda paper_spec, on_change: dag.build(
@@ -97,7 +98,8 @@ class Runner:
 
     def restart_from_accession(self, job: Job, accession: str) -> None:
         """The person named the dataset (none found, the wrong one picked, or a retry)."""
-        job.update(status="running", search=None, workflow=None, build=None)
+        job.update(status="running", search=None, analyses=None, workflow=None, build=None)
+        job.step("analyses", "pending")
         job.step("build", "pending")
         threading.Thread(target=self._search, args=(job, accession, []), daemon=True).start()
 
@@ -142,7 +144,26 @@ class Runner:
         job.step("search", "done", f"Got {len(summary['rows'])} search settings")
         job.write_spec(accession, record)
         job.update(search=summary)
+        reading = self._analyses(job)
+        if reading:
+            job.write_spec(accession, record, reading)
         self._build(job)
+
+    def _analyses(self, job: Job) -> dict | None:
+        """Step 4: a model reads what the paper did after the search. A failure here does not
+        stop the job: the workflow is still built, as far as the search."""
+        job.step("analyses", "running", "Reading the methods and the figure captions")
+        try:
+            reading = self.read_analyses(job.markdown)
+        except Exception as e:
+            job.step("analyses", "failed", str(e))
+            return None
+        found = reading.get("analyses") or []
+        job.update(analyses={"items": found, "processing": reading.get("processing"),
+                             "dropped": reading.get("dropped") or []})
+        job.step("analyses", "done", f"Found {len(found)}: " + ", ".join(a["id"] for a in found) if found
+                 else "Found none in the paper. Add them to the spec by hand.")
+        return reading
 
     def _build(self, job: Job) -> None:
         """Step 4: the model turns the spec into a graph; the page sees it grow."""
