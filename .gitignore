@@ -2,3 +2,4 @@ data/
 .playwright-mcp/
 __pycache__/
 .pytest_cache/
+tools.yaml

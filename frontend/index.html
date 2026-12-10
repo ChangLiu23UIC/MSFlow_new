@@ -118,6 +118,15 @@
   .notice { max-height: 112px; overflow: auto; }
   .notice.bad { border-color: var(--red); color: var(--ink); }
   .notice.good { color: var(--ink); }
+  .node[data-run="running"]::before { background: #F2C14E; } .node[data-run="running"] { border-color: #C99A1F; }
+  .node[data-run="done"]::before, .node[data-run="supplied"]::before { background: #2E8B57; }
+  .node[data-run="failed"]::before { background: var(--red); } .node[data-run="failed"] { border-color: var(--red); }
+  .node[data-run="failed"] em { color: var(--red); } .node[data-run="done"] em, .node[data-run="supplied"] em { color: #23704A; }
+  .node[data-run="blocked"]::before, .node[data-run="cannot_run"]::before, .node[data-run="stopped"]::before, .node[data-run="waiting"]::before { background: #B4C2C7; }
+  .node[data-run="cannot_run"] em { color: var(--amber); }
+  .detail h4 { margin: 14px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: none; }
+  .detail pre { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; background: #F1F4F5; border-radius: 4px; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .detail .pics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; } .detail .pics img { max-width: 360px; max-height: 280px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
   .notice ul { margin: 6px 0 0; padding-left: 18px; }
   .tabs { display: flex; gap: 4px; }
   .tabs button { white-space: nowrap; border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 4px 12px; color: var(--muted); }
@@ -141,7 +150,7 @@
   <span class="mark">MSFlow</span>
   <span class="bar-paper" id="barPaper">No paper loaded</span>
   <button class="link" id="reset" hidden>Load another paper</button>
-  <button class="run" disabled title="Running a workflow is not built yet">Run workflow</button>
+  <button class="run" id="run" disabled title="There is no workflow to run yet">Run workflow</button>
 </header>
 
 <main class="panes">
@@ -204,7 +213,7 @@ const WEAK = new Set(['default', 'fixed']);
 const TABS = { flow: 'tabFlow', spec: 'tabSpec', md: 'tabMd' };
 let job = null, timer = null, mdLoaded = false, tab = 'md';
 let specVersion = 0, specText = null;        // the spec as last loaded from or sent to the server
-let els = {}, drawn = '', picked = null, hovered = null, buildWas = '';
+let els = {}, drawn = '', picked = null, hovered = null, buildWas = '', shown = '';
 
 function show(name) {
   tab = name;
@@ -280,6 +289,7 @@ function drawFlow(wf) {
     d.setAttribute('aria-pressed', n.id === picked);
     d.title = n.runnable === false ? (n.why_not_runnable || 'This skill cannot be run yet') : '';
     d.innerHTML = `<b>${esc(n.title)}</b><small>${esc(n.skill)}</small><em>${n.runnable === false ? 'Not runnable yet' : count(Object.keys(n.parameters || {}).length, 'parameter')}</em>`;
+    d.dataset.base = d.querySelector('em').textContent;
     d.style.left = pos[n.id].x + 'px'; d.style.top = pos[n.id].y + 'px';
   }
   const svg = $('edges'), tip = (id, fill) => `<marker id="${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="${fill}"/></marker>`;
@@ -289,7 +299,34 @@ function drawFlow(wf) {
   if (hovered && !keep.has(hovered)) hovered = null;
   if (picked && !keep.has(picked)) picked = null;
   focus();
+  paint();
   detail(wf);
+}
+
+// --- running the workflow: each step shows how its run went ---
+const RUN = { waiting: 'Waiting', running: 'Running…', done: 'Done', supplied: 'Using your files', failed: 'Failed',
+              cannot_run: 'Cannot run yet', blocked: 'Not reached', stopped: 'Stopped' };
+const steps = () => (job && job.run && job.run.steps) || {};
+const fileUrl = f => `/api/papers/${job.id}/run/file?path=${encodeURIComponent(f)}`;
+
+function paint() {
+  for (const [id, d] of Object.entries(els)) {
+    const s = steps()[id];
+    d.dataset.run = s ? s.state : '';
+    d.querySelector('em').textContent = !s ? d.dataset.base : s.state === 'done' ? `Done · ${count(s.files.length, 'file')}` : RUN[s.state];
+  }
+}
+
+function runPart(id) {
+  const s = steps()[id];
+  if (!s) return '';
+  const pics = s.files.filter(f => /\.(png|svg|jpe?g)$/i.test(f));
+  return `<h4>Run: ${esc(RUN[s.state])}</h4><p class="what">${esc(s.detail)}</p>
+    ${s.wiring.length ? `<div class="rows">${s.wiring.map(w => `<span class="k">Wired</span><span class="v">${esc(w)}</span>`).join('')}</div>` : ''}
+    ${s.files.length ? `<h4>Files it wrote</h4><div>${s.files.map(f => `<a href="${fileUrl(f)}" target="_blank" rel="noopener">${esc(f)}</a>`).join('<br>')}</div>` : ''}
+    ${pics.length ? `<div class="pics">${pics.map(f => `<a href="${fileUrl(f)}" target="_blank" rel="noopener"><img src="${fileUrl(f)}" alt="${esc(f)}"></a>`).join('')}</div>` : ''}
+    ${s.command ? `<h4>Command</h4><pre>${esc(s.command)}</pre>` : ''}
+    ${s.log ? `<h4>Last lines of its log</h4><pre>${esc(s.log)}</pre>` : ''}`;
 }
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -304,16 +341,19 @@ function pick(id) {
 function detail(wf) {
   const n = wf && wf.nodes.find(x => x.id === picked), box = $('detail');
   box.hidden = !n;
+  const now = n ? JSON.stringify([n, wf.edges, steps()[n.id]]) : '';
+  if (now === shown) return;          // rewriting every second would reset scrolling and reload pictures
+  shown = now;
   if (!n) return;
   const params = Object.entries(n.parameters || {});
   const feeds = wf.edges.filter(e => e.target === n.id).map(e => e.source + (e.label ? ` (${e.label})` : ''));
-  box.innerHTML = `<h3>${esc(n.title)}</h3><p class="what">${esc(n.description || 'No description.')}</p><div class="rows">
+  box.innerHTML = `<h3>${esc(n.title)}</h3><p class="what">${esc(n.description || 'No description.')}</p>${runPart(n.id)}${steps()[n.id] ? '<h4>The step as drawn</h4>' : ''}<div class="rows">
     <span class="k">Skill</span><span>${esc(n.skill)}${n.runnable === false ? ` <span class="src weak">not runnable yet</span>` : ''}</span>
     ${n.runnable === false && n.why_not_runnable ? `<span class="note">${esc(n.why_not_runnable)}</span>` : ''}
     ${n.covers ? `<span class="k">Reproduces</span><span>${esc(n.covers)}</span>` : ''}
     ${feeds.length ? `<span class="k">Reads from</span><span>${esc(feeds.join(', '))}</span>` : ''}
     ${params.map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join('')}
-    </div><p class="legend">${params.length ? 'The model filled in these parameters. They are not reliable yet, so check them against the spec.' : 'The model gave this step no parameters.'}</p>`;
+    </div><p class="legend">${params.length ? 'The model filled in these parameters. They are not reliable yet, so check them against the spec. File paths here are ignored when the workflow runs: each step reads from the steps that feed it.' : 'The model gave this step no parameters.'}</p>`;
 }
 
 function notice(state) {
@@ -324,6 +364,17 @@ function notice(state) {
   else if (b && b.ok) { cls = ' good'; html = `<strong>${esc(step.detail)}.</strong> ${esc(b.summary)}${gap} Click a step to see its parameters.`; }
   else if (b) { cls = ' bad'; html = `<strong>The workflow is not finished.</strong> What is drawn is as far as the model got (${b.calls} tool calls, ${b.rejected} rejected).${gap}<ul>${b.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; }
   else if (state.status === 'failed') html = 'The workflow was not built because an earlier step failed. Fix that step, or edit the spec and press Rebuild workflow.';
+  const run = state.run;
+  if (run && step.state !== 'running') {
+    const all = Object.values(run.steps), n = k => all.filter(s => s.state === k).length, at = run.order.find(id => run.steps[id].state === 'running');
+    const tally = [[n('done') + n('supplied'), 'finished'], [n('failed'), 'failed'], [n('cannot_run'), 'cannot run yet'], [n('blocked') + n('stopped'), 'not reached']]
+      .filter(x => x[0]).map(x => `${x[0]} ${x[1]}`).join(', ');
+    cls = run.status === 'done' ? ' good' : run.status === 'running' ? '' : ' bad';
+    html = run.error ? `<strong>The run could not start.</strong> ${esc(run.error)}`
+      : run.status === 'running' ? `<strong>Running the workflow.</strong> ${at ? `Now on “${esc(at)}”. ` : ''}${tally ? tally + ' so far.' : ''}`
+      : `<strong>${run.status === 'done' ? 'The run finished.' : run.status === 'stopped' ? 'The run was stopped.' : 'The run did not finish.'}</strong> ${all.length} steps: ${tally}. Click a step to see what it wrote or why it failed.`;
+    html += ` <span title="${esc(run.folder)}">Files are in <code>${esc(run.folder)}</code>; put your own raw files or tables in its <code>inputs</code> folder.</span>`;
+  }
   el.className = 'notice' + cls; el.innerHTML = html;
 }
 
@@ -397,8 +448,14 @@ function render(state) {
   if (building === 'running' && buildWas !== 'running') show('flow');   // a build just started: watch it
   buildWas = building;
   drawFlow(state.workflow);
+  paint();
+  detail(state.workflow);
   notice(state);
-  $('rebuild').disabled = state.status === 'running' || specText === null;
+  const running = !!state.run && state.run.status === 'running', has = !!(state.workflow && state.workflow.nodes.length);
+  $('run').disabled = !running && (state.status === 'running' || !has);
+  $('run').textContent = running ? 'Stop the run' : state.run ? 'Run again' : 'Run workflow';
+  $('run').title = running ? 'Stops the step that is running and skips the rest' : state.status === 'running' ? 'The workflow is still being built' : has ? 'Runs each step in order. Steps without a working script are skipped.' : 'There is no workflow to run yet';
+  $('rebuild').disabled = state.status === 'running' || specText === null || running;
   $('rebuild').title = state.status === 'running' ? 'Still working on this paper' : specText === null ? 'There is no spec yet' : 'Saves the spec as edited and builds the workflow again';
 }
 
@@ -408,7 +465,7 @@ async function poll() {
     if (!r.ok) throw new Error((await r.json()).detail);
     render(await r.json());
   } catch (e) { $('md').textContent = e.message || 'Lost contact with the server.'; return; }
-  if (job.status === 'running') timer = setTimeout(poll, 1000);
+  if (job.status === 'running' || (job.run && job.run.status === 'running')) timer = setTimeout(poll, 1000);
 }
 
 async function begin(request) {
@@ -427,6 +484,13 @@ const upload = file => begin(() => { const f = new FormData(); f.append('file', 
 
 $('tabFlow').onclick = () => show('flow');
 $('tabSpec').onclick = () => show('spec');
+$('run').onclick = async () => {
+  const stopping = job.run && job.run.status === 'running';
+  let r, body = {};
+  try { r = await fetch(`/api/papers/${job.id}/run${stopping ? '/stop' : ''}`, { method: 'POST' }); body = await r.json(); } catch { r = null; }
+  if (!r || !r.ok) { $('notice').className = 'notice bad'; $('notice').textContent = (r && body.detail) || 'The MSFlow server is not answering.'; return; }
+  show('flow'); render(body); clearTimeout(timer); timer = setTimeout(poll, 600);
+};
 $('rebuild').onclick = async () => {
   $('specError').hidden = true;
   const text = $('spec').value;

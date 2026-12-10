@@ -1,0 +1,25 @@
+# Where the programs MSFlow runs are installed on this machine.
+#
+# Copy this file to tools.yaml (same folder) and fill in the paths. tools.yaml is not
+# committed, because the paths differ on every computer. Leave a program blank if you
+# do not have it: only the steps that need it will refuse to run.
+#
+# A step's script reads a path from the environment: msconvert is MSFLOW_TOOL_MSCONVERT,
+# tmt_integrator is MSFLOW_TOOL_TMT_INTEGRATOR, and so on.
+
+programs:
+  python: ""            # runs the skill scripts; blank = the Python that runs MSFlow
+  java: ""              # e.g. E:/FragPipe-24.0/jre/bin/java.exe
+  fragpipe: ""          # e.g. E:/FragPipe-24.0/bin/fragpipe.bat
+  msfragger: ""         # MSFragger-x.y.jar
+  msbooster: ""         # MSBooster-x.y.jar
+  philosopher: ""       # philosopher executable
+  percolator: ""        # percolator executable
+  ionquant: ""          # IonQuant-x.y.jar
+  tmt_integrator: ""    # TMT-Integrator-x.y.jar
+  diann: ""             # DiaNN.exe
+  msconvert: ""         # ProteoWizard msconvert, converts raw files to mzML
+
+settings:
+  threads: 8            # how many CPU threads a program may use
+  memory_gb: 16         # memory given to the Java programs

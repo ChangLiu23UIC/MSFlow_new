@@ -26,11 +26,32 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
    `python -m msflow.dag templates/paper-spec.PXD043814.yaml --runs 10`.
    On the sample spec 8 of 10 builds passed the graph checks (2026-12-09); the parameter
    values it fills in are not yet reliable.
+6. **Run the workflow** (`msflow/execute.py`): press **Run workflow**. Each step runs its
+   skill's script in a folder of its own under `data/runs/<paper>/`, in order. The file
+   paths the model wrote are ignored: outputs go in the step's folder and inputs come
+   from the steps that feed it (the step's panel says which file went where). A failed
+   step stops only the steps that depend on it. Click a step to see its files, pictures,
+   command and log. From the command line: `python -m msflow.execute workflow.json run_folder`.
+   - Files of your own (raw files, a protein table) go in `data/runs/<paper>/inputs/`;
+     a first step reads from there.
+   - A step whose skill has no working script cannot run. Put its output files in its
+     folder and run again: the run carries on from there.
+   - Checked on 2026-12-10 with real scripts on made-up data (log2, differential test,
+     volcano, heatmap) and one real Thermo raw file converted by msconvert. Not yet run
+     on a whole paper: the database search, quantification and download steps have no
+     working script.
 
 Not read from the paper yet: the acquisition method, the sample files and which sample
 belongs to which condition (so the sample names in a differential test are made up),
-and the numbers to check a reproduction against. Running the graph and chat are not
-built yet either.
+and the numbers to check a reproduction against. Chat is not built yet either.
+
+## Where the programs are
+
+Copy `tools.example.yaml` to `tools.yaml` and fill in where MSFragger, MSBooster,
+Philosopher, msconvert and the rest are installed. `tools.yaml` is not committed.
+A skill script gets each path from the environment (`msconvert` is
+`MSFLOW_TOOL_MSCONVERT`), and `GET /api/tools` says which were found. Today only
+`raw-to-mzml` uses one (msconvert).
 
 ## Run it
 
@@ -64,14 +85,17 @@ MSFlow needs `fastapi uvicorn python-multipart requests` and a `mineru` executab
 | `MSFLOW_DAG_MODEL` | Model name sent to that endpoint | `gemma-4-E4B-it` |
 | `MSFLOW_DAG_API_KEY` | Only for a hosted model | none |
 | `MSFLOW_SKILLS` | Folder of skills | `skills/` |
-| `MSFLOW_DATA` | Uploads and the PDF cache | `data/` |
+| `MSFLOW_DATA` | Uploads, the PDF cache and workflow runs | `data/` |
+| `MSFLOW_TOOLS` | The file of program paths | `tools.yaml` |
 
 ## Layout
 
 ```
 msflow/      pdf.py (step 1), paper.py (step 2), search_params.py (step 3),
              jobs.py (runs the steps), app.py (web API),
-             skills.py (reads skills/), dag.py (builds the workflow graph)
+             skills.py (reads skills/), dag.py (builds the workflow graph),
+             execute.py (runs it)
+tools.example.yaml   where the outside programs are; copy to tools.yaml
 skills/      one folder per skill: SKILL.md plus scripts/
 frontend/    the page (one file, no build step)
 tests/       python -m pytest tests -q

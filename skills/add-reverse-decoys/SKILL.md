@@ -23,6 +23,9 @@ parameters:
     type: boolean
     description: Force regeneration even if input already has decoys
     default: "false"
+run:
+  script: add_decoys.py
+  flags: {input_fasta: input, output_fasta: output, decoy_prefix: prefix, force_regenerate: force}
 ---
 
 # Add Reverse Decoys to FASTA

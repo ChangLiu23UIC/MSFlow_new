@@ -1,0 +1,221 @@
+"""Running a workflow graph. The skills here are tiny scripts written by the test."""
+
+import sys
+import textwrap
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from msflow import config, execute, skills
+from msflow.app import create_app
+from msflow.jobs import Runner
+from msflow.pdf import Block, Document
+
+TOOLS = {"programs": {"python": {"path": sys.executable, "found": True},
+                      "msconvert": {"path": "X:/pwiz/msconvert.exe", "found": False}},
+         "settings": {"threads": 4}}
+
+
+def skill(root: Path, name: str, inputs: list, outputs: list, parameters: list, script: str | None, run: str = "") -> None:
+    folder = root / name
+    (folder / "scripts").mkdir(parents=True)
+    params = "".join(f"  - name: {p.rstrip('*')}\n    type: string\n    required: {str(p.endswith('*')).lower()}\n" for p in parameters)
+    (folder / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: test\ninputs: {inputs}\noutputs: {outputs}\nparameters:\n{params}{run}---\n", encoding="utf-8")
+    if script is not None:
+        (folder / "scripts" / "main.py").write_text(textwrap.dedent(script), encoding="utf-8")
+
+
+@pytest.fixture
+def lib(tmp_path):
+    """make-table writes a table; double reads one and writes one; join reads two; no-script cannot run."""
+    root = tmp_path / "skills"
+    skill(root, "make-table", [], ["*.csv"], ["output", "rows"], """
+        import argparse
+        p = argparse.ArgumentParser(); p.add_argument("--output", required=True); p.add_argument("--rows", default="2")
+        a = p.parse_args(); open(a.output, "w").write("n\\n" + "1\\n" * int(a.rows))
+    """)
+    skill(root, "double", ["*.csv"], ["*_doubled.csv"], ["input*", "output*", "id_columns", "verbose", "missing_flag"], """
+        import argparse, os
+        p = argparse.ArgumentParser(); p.add_argument("--input", required=True); p.add_argument("--output", required=True)
+        p.add_argument("--id_columns", nargs="+"); p.add_argument("--verbose", action="store_true")
+        a = p.parse_args(); text = open(a.input).read()
+        print("ids", a.id_columns, "verbose", a.verbose, "tool", os.environ.get("MSFLOW_TOOL_MSCONVERT"), os.environ.get("MSFLOW_THREADS"))
+        open(a.output, "w").write(text + text)
+    """)
+    skill(root, "join", ["*.csv"], ["joined.txt"], ["deg_results*", "expression_data*", "output_dir*"], """
+        import argparse, pathlib
+        p = argparse.ArgumentParser()
+        p.add_argument("--deg_results", required=True); p.add_argument("--expression_data", required=True)
+        p.add_argument("--output_dir", required=True)
+        a = p.parse_args()
+        pathlib.Path(a.output_dir, "joined.txt").write_text(pathlib.Path(a.deg_results).name + "+" + pathlib.Path(a.expression_data).name)
+    """)
+    skill(root, "broken", ["*.csv"], ["*.csv"], ["input*", "output*"], """
+        import argparse, sys
+        p = argparse.ArgumentParser(); p.add_argument("--input"); p.add_argument("--output"); p.parse_args()
+        print("reading"); sys.exit("Column 'padj' not found")
+    """)
+    skill(root, "no-script", ["*.csv"], ["*.csv"], ["input*", "output*"], None)
+    skill(root, "renamed", ["*.csv"], ["*_copy.csv"], ["input_table", "output_table"], """
+        import argparse, shutil
+        p = argparse.ArgumentParser(); p.add_argument("--src", required=True); p.add_argument("--dst", required=True)
+        a = p.parse_args(); shutil.copy(a.src, a.dst)
+    """, run="run:\n  script: main.py\n  flags: {input_table: src, output_table: dst}\n")
+    return root
+
+
+def node(id, skill_name, **parameters):
+    return {"id": id, "skill": skill_name, "title": id, "parameters": parameters}
+
+
+def go(lib, tmp_path, nodes, edges, **kw):
+    workflow = {"nodes": nodes, "edges": [{"source": s, "target": t} for s, t in edges]}
+    return execute.run(workflow, skills.load(lib), lib, tmp_path / "run", TOOLS, **kw)
+
+
+def test_steps_run_in_order_and_each_reads_what_the_last_wrote(lib, tmp_path):
+    # Listed backwards, and with made-up paths as the model writes them.
+    final = go(lib, tmp_path,
+               [node("twice", "double", input="quant/whatever.csv", output="out.csv", id_columns="Protein, Gene", verbose="true"),
+                node("table", "make-table", output="results/table.csv", rows="3")],
+               [("table", "twice")])
+    assert final["status"] == "done" and final["order"] == ["table", "twice"]
+    assert final["steps"]["table"]["files"] == ["01_table/table.csv"]
+    assert (tmp_path / "run" / "02_twice" / "out.csv").read_text().split() == ["n", "1", "1", "1"] * 2
+    twice = final["steps"]["twice"]
+    assert twice["wiring"] == ["input = 01_table/table.csv"]
+    assert "ids ['Protein', 'Gene'] verbose True" in twice["log"]          # a list option and a switch
+    assert "tool X:/pwiz/msconvert.exe 4" in twice["log"]                   # tools.yaml reaches the script
+    assert "--verbose" in twice["command"] and (tmp_path / "run" / "02_twice" / "_command.txt").is_file()
+
+
+def test_output_is_named_from_the_skill_when_the_model_gave_no_file_name(lib, tmp_path):
+    final = go(lib, tmp_path, [node("table", "make-table"), node("twice", "double", input="x", output="some/folder")], [("table", "twice")])
+    assert final["steps"]["table"]["files"] == ["01_table/table.csv"]
+    assert final["steps"]["twice"]["files"] == ["02_twice/twice_doubled.csv"]
+
+
+def test_a_step_reading_two_files_gets_one_from_each_feeder(lib, tmp_path):
+    final = go(lib, tmp_path,
+               [node("expression", "make-table", output="matrix.csv"), node("test", "make-table", output="deg_results.csv"),
+                node("both", "join", deg_results="a.csv", expression_data="b.csv", output_dir="x")],
+               [("expression", "both"), ("test", "both")])
+    assert final["status"] == "done"
+    assert (tmp_path / "run" / "03_both" / "joined.txt").read_text() == "deg_results.csv+matrix.csv"
+
+
+def test_a_failed_step_reports_the_script_and_blocks_what_follows(lib, tmp_path):
+    final = go(lib, tmp_path,
+               [node("table", "make-table"), node("bad", "broken", input="x", output="y.csv"), node("after", "double", input="x", output="y"),
+                node("aside", "double", input="x", output="y")],
+               [("table", "bad"), ("bad", "after"), ("table", "aside")])
+    steps = final["steps"]
+    assert final["status"] == "failed"
+    assert steps["bad"]["state"] == "failed" and "Column 'padj' not found" in steps["bad"]["detail"]
+    assert steps["after"]["state"] == "blocked" and "bad" in steps["after"]["detail"]
+    assert steps["aside"]["state"] == "done"          # a branch that does not depend on the failure still runs
+
+
+def test_a_skill_without_a_script_cannot_run_until_its_files_are_supplied(lib, tmp_path):
+    nodes = [node("quant", "no-script", input="x", output="y"), node("twice", "double", input="x", output="y.csv")]
+    final = go(lib, tmp_path, nodes, [("quant", "twice")])
+    assert final["steps"]["quant"]["state"] == "cannot_run" and "01_quant" in final["steps"]["quant"]["detail"]
+    assert final["steps"]["twice"]["state"] == "blocked"
+
+    (tmp_path / "run" / "01_quant" / "protein_matrix.csv").write_text("n\n7\n")
+    final = go(lib, tmp_path, nodes, [("quant", "twice")])
+    assert final["steps"]["quant"]["state"] == "supplied" and final["status"] == "done"
+    assert (tmp_path / "run" / "02_twice" / "y.csv").read_text().split() == ["n", "7"] * 2
+
+
+def test_a_first_step_reads_from_the_inputs_folder(lib, tmp_path):
+    nodes = [node("twice", "double", input="x", output="y.csv")]
+    final = go(lib, tmp_path, nodes, [])
+    assert final["steps"]["twice"]["state"] == "failed"
+    assert "No file to give to 'input'" in final["steps"]["twice"]["detail"] and "inputs" in final["steps"]["twice"]["detail"]
+
+    (tmp_path / "run" / "inputs" / "mine.csv").write_text("n\n5\n")
+    assert go(lib, tmp_path, nodes, [])["steps"]["twice"]["wiring"] == ["input = inputs/mine.csv"]
+
+
+def test_skill_md_can_rename_options(lib, tmp_path):
+    final = go(lib, tmp_path, [node("table", "make-table"), node("copy", "renamed")], [("table", "copy")])
+    assert final["steps"]["copy"]["files"] == ["02_copy/copy_copy.csv"]
+
+
+def test_an_option_the_script_lacks_is_left_out_and_said(lib, tmp_path):
+    final = go(lib, tmp_path, [node("table", "make-table"), node("twice", "double", input="x", output="y.csv", missing_flag="1")],
+               [("table", "twice")])
+    assert final["steps"]["twice"]["state"] == "done"
+    assert any("missing_flag was left out" in note for note in final["steps"]["twice"]["wiring"])
+
+
+def test_a_step_past_the_time_limit_is_stopped(lib, tmp_path):
+    skill(lib, "slow", [], ["*.csv"], ["output"], """
+        import argparse, time
+        p = argparse.ArgumentParser(); p.add_argument("--output"); p.parse_args(); time.sleep(30)
+    """)
+    started = time.time()
+    final = go(lib, tmp_path, [node("wait", "slow")], [], timeout=0.5)
+    assert time.time() - started < 10
+    assert final["steps"]["wait"]["state"] == "failed" and "time limit" in final["steps"]["wait"]["detail"]
+
+
+def test_real_skills_all_have_a_script_the_executor_can_read():
+    found = skills.load(config.skills_dir())
+    for name, s in found.items():
+        if s.runnable:
+            script = execute.script_for(config.skills_dir() / name)
+            assert script and script.flags, name
+    decoys = execute.script_for(config.skills_dir() / "add-reverse-decoys")
+    assert decoys.flag("input_fasta") == "--input" and decoys.flag("force_regenerate") in decoys.switches
+
+
+# --- through the web API ------------------------------------------------------
+
+@pytest.fixture
+def client(lib, tmp_path, monkeypatch):
+    monkeypatch.setenv("MSFLOW_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("MSFLOW_SKILLS", str(lib))
+    monkeypatch.setenv("MSFLOW_TOOLS", str(tmp_path / "tools.yaml"))
+    (tmp_path / "tools.yaml").write_text("programs:\n  msconvert: X:/nowhere/msconvert.exe\nsettings:\n  threads: 2\n", encoding="utf-8")
+    workflow = {"title": "W", "description": "", "edges": [{"source": "table", "target": "twice", "label": None}],
+                "nodes": [node("table", "make-table", rows="2"), node("twice", "double", input="x", output="y.csv")]}
+    text = "Data are in PXD043814."
+    runner = Runner(
+        read_pdf=lambda path: Document(blocks=[Block("text", "T", 1, 0), Block("text", text, None, 2)], markdown=f"# T\n\n{text}"),
+        fetch=lambda accession: {"accession": accession, "final": {}},
+        read_analyses=lambda markdown: {"analyses": []},
+        build=lambda spec, on_change: {"ok": True, "summary": "", "problems": [], "calls": 1, "rejected": 0, "workflow": workflow})
+    return TestClient(create_app(runner))
+
+
+def wait(client, job_id, done):
+    for _ in range(400):
+        state = client.get(f"/api/papers/{job_id}").json()
+        if done(state):
+            return state
+        time.sleep(0.02)
+    raise AssertionError("never finished")
+
+
+def test_run_from_the_page_and_fetch_a_file(client):
+    job = client.post("/api/papers", files={"file": ("p.pdf", b"%PDF-1.4 fake", "application/pdf")}).json()
+    wait(client, job["id"], lambda s: s["status"] != "running")
+    assert client.post(f"/api/papers/{job['id']}/run").status_code == 200
+    state = wait(client, job["id"], lambda s: s["run"] and s["run"]["status"] != "running")
+    assert state["run"]["status"] == "done"
+    assert state["run"]["steps"]["twice"]["files"] == ["02_twice/y.csv"]
+    got = client.get(f"/api/papers/{job['id']}/run/file", params={"path": "02_twice/y.csv"})
+    assert got.status_code == 200 and got.text.split() == ["n", "1", "1"] * 2
+    assert client.get(f"/api/papers/{job['id']}/run/file", params={"path": "../../tools.yaml"}).status_code == 404
+
+
+def test_tools_endpoint_says_what_was_found(client):
+    tools = client.get("/api/tools").json()
+    assert tools["exists"] and tools["settings"] == {"threads": 2}
+    assert tools["programs"]["msconvert"] == {"path": "X:/nowhere/msconvert.exe", "found": False}
+    assert tools["programs"]["python"]["found"]            # blank means the Python running MSFlow

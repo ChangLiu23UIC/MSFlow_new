@@ -14,7 +14,7 @@ from typing import Callable
 
 import yaml
 
-from . import analyses, config, dag, paper, pdf, search_params, skills, spec
+from . import analyses, config, dag, execute, paper, pdf, search_params, skills, spec
 
 STEPS = [("read", "Read the PDF"), ("dataset", "Find the dataset"), ("search", "Get the search settings"),
          ("analyses", "Work out the analyses"), ("build", "Draw the workflow")]
@@ -32,8 +32,9 @@ class Job:
             "id": self.id, "filename": filename, "status": "running",
             "steps": [{"key": k, "label": label, "state": "pending", "detail": ""} for k, label in STEPS],
             "paper": None, "dataset": None, "search": None, "spec": None,
-            "analyses": None, "workflow": None, "build": None,
+            "analyses": None, "workflow": None, "build": None, "run": None,
         }
+        self.stop_run = threading.Event()
         self._spec_version = 0
 
     def write_spec(self, accession: str | None, record: dict | None, reading: dict | None = None) -> None:
@@ -62,6 +63,11 @@ class Job:
         self.update(spec={"path": str(path), "missing": missing, "conflicts": conflicts,
                           "version": self._spec_version})
 
+    def run_dir(self) -> Path:
+        """Where this paper's workflow runs. Named by the PDF's content, so files put there
+        by hand are still found after a restart."""
+        return config.data_dir() / "runs" / self.pdf_path.stem
+
     def snapshot(self) -> dict:
         with self._lock:
             return copy.deepcopy(self._state)
@@ -82,13 +88,15 @@ class Runner:
     so tests can run without MinerU, the Paper_model service or the model behind steps 4 and 5."""
 
     def __init__(self, read_pdf: Callable | None = None, fetch: Callable | None = None,
-                 build: Callable | None = None, read_analyses: Callable | None = None):
+                 build: Callable | None = None, read_analyses: Callable | None = None,
+                 timeout: float | None = None):
         self.read_analyses = read_analyses or analyses.read
         self.read_pdf = read_pdf or (lambda path: pdf.parse_pdf(path, cache_dir=config.data_dir() / "pdf_cache"))
         self.fetch = fetch or search_params.fetch
         self.build = build or (lambda paper_spec, on_change: dag.build(
             paper_spec, skills.load(config.skills_dir()), on_change=on_change))
         self.jobs: dict[str, Job] = {}
+        self.timeout = timeout
 
     def start(self, filename: str, pdf_path: Path) -> Job:
         job = Job(filename, pdf_path)
@@ -98,15 +106,32 @@ class Runner:
 
     def restart_from_accession(self, job: Job, accession: str) -> None:
         """The person named the dataset (none found, the wrong one picked, or a retry)."""
-        job.update(status="running", search=None, analyses=None, workflow=None, build=None)
+        job.update(status="running", search=None, analyses=None, workflow=None, build=None, run=None)
         job.step("analyses", "pending")
         job.step("build", "pending")
         threading.Thread(target=self._search, args=(job, accession, []), daemon=True).start()
 
     def rebuild(self, job: Job) -> None:
         """Build the workflow again from the job's spec as it is now (the person may have edited it)."""
-        job.update(status="running")
+        job.update(status="running", run=None)
         threading.Thread(target=self._build, args=(job,), daemon=True).start()
+
+    def execute(self, job: Job) -> None:
+        """Run the job's workflow, step by step, in the background. The page watches `run`."""
+        workflow = job.snapshot()["workflow"]
+        job.stop_run.clear()
+        job.update(run={"status": "running", "folder": str(job.run_dir()), "inputs": str(job.run_dir() / "inputs"),
+                        "order": [], "steps": {}})
+
+        def work() -> None:
+            try:
+                execute.run(workflow, skills.load(config.skills_dir()), config.skills_dir(), job.run_dir(),
+                            config.tools(), on_change=lambda state: job.update(run=copy.deepcopy(state)),
+                            stop=job.stop_run, timeout=self.timeout)
+            except Exception as e:  # the run folder cannot be written, the skills folder is gone, ...
+                job.update(run={**(job.snapshot()["run"] or {}), "status": "failed", "error": str(e)})
+
+        threading.Thread(target=work, daemon=True).start()
 
     def run(self, job: Job) -> None:
         job.step("read", "running", "Reading with MinerU. A few minutes for a new paper, instant after that.")

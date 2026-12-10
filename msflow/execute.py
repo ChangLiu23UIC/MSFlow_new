@@ -1,0 +1,319 @@
+"""Run a workflow graph: each step runs its skill's script in a folder of its own.
+
+    data/runs/<paper>/inputs/        files you supply (raw files, a protein table, ...)
+    data/runs/<paper>/01_<step>/     what the step wrote, plus _step.log and _command.txt
+
+The model chose the steps and the plain parameter values (thresholds, column names). The
+file paths it wrote are ignored: every output goes into the step's folder, and every input
+is taken from the folders of the steps that feed it. Which file went to which parameter is
+recorded with the step, because that match is a guess when a step reads two files.
+
+A step whose skill has no working script cannot run. Put its output files in its folder
+and the run carries on from there.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import os
+import re
+import subprocess
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import yaml
+
+from .skills import Skill
+
+_INPUT_NAMES = {"inputs", "deg_results", "expression_data", "mzml_input", "fasta_db", "fasta", "library",
+                "dda_results", "set1", "set2", "set3", "peptides_file", "query_file", "spectrum"}
+_MANY = {"input_path", "mzml_input", "input_dir"}      # take a whole folder when several files match
+_SIDE_FILE = re.compile(r"log|summary|stats|report", re.I)
+_GENERIC = {"input", "inputs", "file", "path", "dir", "data", "results", "db", "output"}
+_TRUE = {"true", "yes", "1", "on"}
+LOG, COMMAND = "_step.log", "_command.txt"
+LOG_LINES = 40
+
+
+def is_output(name: str) -> bool:
+    return name == "output" or name.startswith("output_") or name.endswith("_output")
+
+
+def is_input(name: str) -> bool:
+    return name in _INPUT_NAMES or name.startswith("input")
+
+
+@dataclass
+class Script:
+    path: Path
+    flags: set[str] = field(default_factory=set)       # every --flag the script takes
+    switches: set[str] = field(default_factory=set)    # flags that take no value
+    lists: set[str] = field(default_factory=set)       # flags that take several values
+    renamed: dict[str, str] = field(default_factory=dict)  # parameter name -> flag, from SKILL.md
+
+    def flag(self, parameter: str) -> str | None:
+        for name in (self.renamed.get(parameter), parameter, parameter.replace("_", "-")):
+            if name and "--" + name.lstrip("-") in self.flags:
+                return "--" + name.lstrip("-")
+        return None
+
+
+def script_for(folder: Path) -> Script | None:
+    """The script a skill runs. SKILL.md may name it and rename flags:
+    run: {script: add_decoys.py, flags: {input_fasta: input}}"""
+    try:
+        run = (yaml.safe_load((folder / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1]) or {}).get("run") or {}
+    except (OSError, IndexError, yaml.YAMLError):
+        run = {}
+    scripts = sorted((folder / "scripts").glob("*.py")) if (folder / "scripts").is_dir() else []
+    if run.get("script"):
+        scripts = [p for p in scripts if p.name == run["script"]]
+    for path in scripts:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        calls = re.split(r"add_argument\(", text)[1:]
+        if not calls:
+            continue
+        script = Script(path, renamed={str(k): str(v) for k, v in (run.get("flags") or {}).items()})
+        for call in calls:
+            names = re.findall(r"""["'](--[\w-]+)["']""", call[:160].split("help=")[0])
+            if names:
+                script.flags.add(names[-1])
+                body = call.split("parse_args")[0]
+                if re.search(r"""action\s*=\s*["']store_true["']""", body):
+                    script.switches.add(names[-1])
+                if re.search(r"""nargs\s*=\s*["'][+*]["']""", body):
+                    script.lists.add(names[-1])
+        return script
+    return None
+
+
+def order(workflow: dict) -> list[str]:
+    """Step ids so that every step comes after the steps that feed it."""
+    ids = [n["id"] for n in workflow["nodes"]]
+    waiting = {i: {e["source"] for e in workflow["edges"] if e["target"] == i and e["source"] in ids} for i in ids}
+    done: list[str] = []
+    while len(done) < len(ids):
+        ready = [i for i in ids if i not in done and waiting[i] <= set(done)]
+        if not ready:            # a cycle; the builder forbids them, but never hang on one
+            ready = [i for i in ids if i not in done][:1]
+        done.extend(ready)
+    return done
+
+
+def _matches(name: str, patterns: list[str]) -> int | None:
+    """Position of the first pattern the file name fits, or None."""
+    return next((i for i, p in enumerate(patterns) if fnmatch.fnmatch(name.lower(), p.lower())), None)
+
+
+def _files(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.rglob("*") if p.is_file() and p.name not in (LOG, COMMAND)) if folder.is_dir() else []
+
+
+def _output_name(node_id: str, skill: Skill, name: str, value, main: bool) -> str:
+    """A file name for an output parameter: the model's own if it gave one with an ending."""
+    given = Path(str(value or "")).name
+    if Path(given).suffix:
+        return given
+    if main and skill.outputs:
+        return next((p for p in skill.outputs if "*" in p), skill.outputs[0]).replace("*", node_id)
+    ending = next((Path(p).suffix for p in skill.outputs if Path(p).suffix), ".csv")
+    return f"{node_id}_{name}{ending}"
+
+
+def _pick(name: str, value, skill: Skill, others: list[str], fed: list[tuple[Skill | None, Path]]) -> list[Path]:
+    """The fed files that best fit an input parameter, best first. Empty if none fits."""
+    words = {w for w in name.lower().split("_") if w not in _GENERIC}
+    rival = {w for o in others for w in o.lower().split("_") if w not in _GENERIC} - words
+    wanted = Path(str(value or "")).name.lower()
+    scored = []
+    for source, path in fed:
+        fits = _matches(path.name, skill.inputs)
+        if fits is None and path.suffix.lower().lstrip(".") not in words:
+            continue
+        text = (path.name + " " + (source.name if source else "")).lower()
+        score = 10 * (path.name.lower() == wanted) + 3 * any(w in text for w in words) - 3 * any(w in text for w in rival)
+        score -= 5 * bool(_SIDE_FILE.search(path.stem))
+        if source and _matches(path.name, source.outputs) == 0:
+            score += 1
+        scored.append((score, path))
+    return [p for _, p in sorted(scored, key=lambda x: (-x[0], str(x[1])))]
+
+
+def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tuple[Skill | None, Path]],
+            python: str) -> tuple[list[str] | None, list[str], str]:
+    """The command for one step. Returns (command, notes on what was wired where, problem)."""
+    given = dict(node.get("parameters") or {})
+    declared = [p.name for p in skill.parameters]
+    outputs = [n for n in declared if is_output(n)]
+    inputs = [n for n in declared if is_input(n)]
+    names = list(dict.fromkeys(
+        [n for n in declared if n in given or skill.parameter(n).required or n in outputs[:1] or n in inputs[:1]]))
+    args, notes, used = [], [], set()
+    for name in names:
+        flag, value = script.flag(name), given.get(name)
+        if not flag:
+            if name in given:
+                notes.append(f"{name} was left out: the script has no such option")
+            continue
+        if is_output(name):
+            value = folder if name.endswith("_dir") else folder / _output_name(node["id"], skill, name, value, name == outputs[0])
+        elif is_input(name):
+            if Path(str(value or "")).is_absolute() and Path(str(value)).exists():
+                notes.append(f"{name} = {value} (the path in the workflow)")
+            else:
+                best = _pick(name, value, skill, [n for n in inputs if n != name], fed)
+                if not best:
+                    if skill.parameter(name).required or name == inputs[0]:
+                        return None, notes, (f"No file to give to '{name}'. It reads {', '.join(skill.inputs) or 'a file'}, "
+                                             "and no step that feeds this one wrote one.")
+                    continue
+                first = next((p for p in best if p not in used), best[0])   # two inputs never share a file if they can help it
+                used.add(first)
+                same_place = [p for p in best if p.parent == first.parent and p.suffix.lower() == first.suffix.lower()]
+                value = first.parent if name.endswith("_dir") or (name in _MANY and len(same_place) > 1) else first
+                notes.append(f"{name} = {'/'.join(Path(value).parts[-2:])}")
+        if flag in script.switches:
+            if str(value).strip().lower() in _TRUE:
+                args.append(flag)
+            continue
+        if value is None or str(value).strip() == "":
+            continue
+        many = [str(v).strip() for v in value] if isinstance(value, (list, tuple)) else None
+        if flag in script.lists:     # the model writes "a,b,c"; the script wants a b c
+            args += [flag, *(many or [v.strip() for v in str(value).split(",") if v.strip()])]
+        else:
+            args += [flag, ",".join(many) if many else str(value)]
+    return [python, str(script.path), *args], notes, ""
+
+
+def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Path, tools: dict,
+        on_change: Callable[[dict], None] | None = None, stop: threading.Event | None = None,
+        timeout: float | None = None) -> dict:
+    """Run every step that can run, in order. Returns the state that `on_change` was last given:
+
+    {"status": "running|done|failed|stopped", "folder": str, "inputs": str, "order": [id],
+     "steps": {id: {"state": "waiting|running|done|supplied|failed|cannot_run|blocked|stopped",
+                    "detail", "folder", "command", "wiring": [str], "files": [str], "log", "seconds"}}}
+    """
+    stop = stop or threading.Event()
+    run_dir = Path(run_dir)
+    supplied = run_dir / "inputs"
+    supplied.mkdir(parents=True, exist_ok=True)
+    nodes = {n["id"]: n for n in workflow["nodes"]}
+    ids = order(workflow)
+    folders = {i: run_dir / f"{n + 1:02d}_{re.sub(r'[^A-Za-z0-9_.-]+', '_', i)}" for n, i in enumerate(ids)}
+    state = {"status": "running", "folder": str(run_dir), "inputs": str(supplied), "order": ids,
+             "steps": {i: {"state": "waiting", "detail": "", "folder": str(folders[i]), "command": "",
+                           "wiring": [], "files": [], "log": "", "seconds": None} for i in ids}}
+    programs = {name: p["path"] for name, p in tools.get("programs", {}).items() if p.get("path")}
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "MPLBACKEND": "Agg",
+           **{f"MSFLOW_TOOL_{name.upper()}": path for name, path in programs.items()},
+           **{f"MSFLOW_{key.upper()}": str(value) for key, value in (tools.get("settings") or {}).items()}}
+
+    def tell(step_id: str | None = None, **fields) -> None:
+        if step_id:
+            state["steps"][step_id].update(fields)
+        if on_change:
+            on_change(state)
+
+    def rel(path: Path) -> str:
+        return path.relative_to(run_dir).as_posix()
+
+    tell()
+    for step_id in ids:
+        node, folder = nodes[step_id], folders[step_id]
+        skill = skills.get(node.get("skill"))
+        parents = [e["source"] for e in workflow["edges"] if e["target"] == step_id and e["source"] in nodes]
+        if stop.is_set():
+            tell(step_id, state="stopped", detail="The run was stopped before this step.")
+            continue
+        unfinished = [p for p in parents if state["steps"][p]["state"] not in ("done", "supplied")]
+        if unfinished:
+            tell(step_id, state="blocked", detail=f"Not run, because {', '.join(unfinished)} did not finish.")
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        script = script_for(Path(skills_dir) / skill.name) if skill and skill.runnable else None
+        if not script:
+            there = _files(folder)
+            if there:
+                tell(step_id, state="supplied", files=[rel(p) for p in there],
+                     detail=f"Not run. Using the {len(there)} file{'' if len(there) == 1 else 's'} already in its folder.")
+            else:
+                why = "there is no such skill" if not skill else (skill.why_not_runnable or "its script could not be read")
+                tell(step_id, state="cannot_run",
+                     detail=f"Cannot run yet: {why}. To carry on from here, put its output files in {folder}.")
+            continue
+
+        fed = [(skills.get(nodes[p].get("skill")), run_dir / f) for p in parents for f in state["steps"][p]["files"]]
+        if not parents:
+            fed = [(None, p) for p in _files(supplied)]
+        cmd, notes, problem = command(node, skill, script, folder, fed, programs.get("python") or "python")
+        if not cmd:
+            hint = f" Put the file in {supplied} and run again." if not parents else ""
+            tell(step_id, state="failed", wiring=notes, detail=problem + hint)
+            continue
+        text = subprocess.list2cmdline(cmd)
+        (folder / COMMAND).write_text(text + "\n", encoding="utf-8")
+        tell(step_id, state="running", command=text, wiring=notes, detail="Running")
+        started = time.time()
+        with open(folder / LOG, "w", encoding="utf-8", errors="replace") as log:
+            try:
+                proc = subprocess.Popen(cmd, cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            except OSError as e:
+                tell(step_id, state="failed", detail=f"Could not start it: {e}")
+                continue
+            late = False
+            while proc.poll() is None:
+                late = bool(timeout) and time.time() - started > timeout
+                if stop.is_set() or late:
+                    proc.kill()
+                    proc.wait()
+                    break
+                time.sleep(0.2)
+        seconds = round(time.time() - started, 1)
+        tail = "\n".join((folder / LOG).read_text(encoding="utf-8", errors="replace").splitlines()[-LOG_LINES:])
+        wrote = [rel(p) for p in _files(folder)]
+        if stop.is_set():
+            tell(step_id, state="stopped", seconds=seconds, log=tail, files=wrote, detail="Stopped while it was running.")
+        elif proc.returncode != 0:
+            last = next((line.strip() for line in reversed(tail.splitlines()) if line.strip()), "no message")
+            reason = "It ran past the time limit and was stopped." if late else f"The script failed: {last}"
+            tell(step_id, state="failed", seconds=seconds, log=tail, files=wrote, detail=reason[:300])
+        elif not wrote:
+            tell(step_id, state="failed", seconds=seconds, log=tail, detail="The script finished but wrote no files.")
+        else:
+            tell(step_id, state="done", seconds=seconds, log=tail, files=wrote,
+                 detail=f"Wrote {len(wrote)} file{'' if len(wrote) == 1 else 's'} in {seconds:g} s")
+
+    states = {s["state"] for s in state["steps"].values()}
+    state["status"] = "stopped" if stop.is_set() else "done" if states <= {"done", "supplied"} else "failed"
+    tell()
+    return state
+
+
+def main() -> None:
+    """python -m msflow.execute workflow.json run_folder"""
+    import argparse
+    import json
+
+    from . import config, skills as skill_files
+
+    parser = argparse.ArgumentParser(description="Run a workflow graph saved as JSON")
+    parser.add_argument("workflow", type=Path)
+    parser.add_argument("run_dir", type=Path)
+    args = parser.parse_args()
+    workflow = json.loads(args.workflow.read_text(encoding="utf-8"))
+    final = run(workflow, skill_files.load(config.skills_dir()), config.skills_dir(), args.run_dir, config.tools())
+    for step_id in final["order"]:
+        step = final["steps"][step_id]
+        print(f"{step['state']:<11}{step_id}: {step['detail']}")
+        for note in step["wiring"]:
+            print(f"{'':<11}  {note}")
+    print("Run", final["status"])
+
+
+if __name__ == "__main__":
+    main()

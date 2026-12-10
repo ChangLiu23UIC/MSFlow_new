@@ -15,7 +15,7 @@ def test_skills_load_and_know_what_can_run():
     found = _skills()
     assert "proteomics-common" not in found          # helper code, not a step
     assert found["deg-analysis"].runnable
-    assert not found["raw-to-mzml"].runnable         # placeholder script
+    assert not found["mzml-database-search"].runnable  # placeholder script
     assert not found["pca-analysis"].runnable        # no script
     assert found["deg-analysis"].parameter("input").required
 

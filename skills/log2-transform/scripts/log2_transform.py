@@ -195,7 +195,8 @@ def main():
                 # Try auto-detection as fallback
                 auto_id_columns = detect_identifier_columns(df)
                 print(f"Auto-detected identifier columns: {auto_id_columns}")
-                use_auto = input("Use auto-detected columns instead? (y/n): ")
+                # Unattended (run by MSFlow) there is nobody to ask: take the detected columns.
+                use_auto = input("Use auto-detected columns instead? (y/n): ") if sys.stdin.isatty() else "y"
                 if use_auto.lower() == "y":
                     id_columns = auto_id_columns
 

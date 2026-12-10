@@ -39,3 +39,37 @@ def paper_model_url() -> str:
     8010, not the service's own default of 8000, so it never collides with a web app.
     """
     return (os.getenv("MSFLOW_PAPER_MODEL_URL") or "http://127.0.0.1:8010").rstrip("/")
+
+
+def tools_path() -> Path:
+    """The file that says where the outside programs (MSFragger, msconvert, ...) are installed."""
+    return Path(os.getenv("MSFLOW_TOOLS") or ROOT / "tools.yaml")
+
+
+def tools() -> dict:
+    """The programs and settings from tools.yaml, with whether each program is where it says.
+
+    {"file": str, "exists": bool, "programs": {name: {"path": str, "found": bool}}, "settings": {...}}
+    A missing file is not an error: only steps that need an outside program care.
+    """
+    import sys
+
+    import yaml
+
+    path = tools_path()
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    listed = data.get("programs") if isinstance(data.get("programs"), dict) else {}
+    programs = {str(name): str(where or "").strip() for name, where in listed.items()}
+    if not programs.get("python"):
+        programs["python"] = sys.executable
+    settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+    return {
+        "file": str(path), "exists": path.is_file(),
+        "programs": {n: {"path": p, "found": bool(p) and Path(p).is_file()} for n, p in programs.items()},
+        "settings": settings,
+    }

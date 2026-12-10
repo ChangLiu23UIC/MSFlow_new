@@ -88,6 +88,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         job = job_or_404(job_id)
         if job.snapshot()["status"] == "running":
             raise HTTPException(409, "Still working on this paper.")
+        if ((job.snapshot()["run"] or {}).get("status")) == "running":
+            raise HTTPException(409, "The workflow is running. Stop it before rebuilding.")
         if not job.spec_yaml:
             raise HTTPException(409, "There is no spec to build from yet.")
         if body.spec is not None:
@@ -97,6 +99,40 @@ def create_app(runner: Runner | None = None) -> FastAPI:
                 raise HTTPException(400, str(e))
         runner.rebuild(job)
         return job.snapshot()
+
+    @app.post("/api/papers/{job_id}/run")
+    def run_workflow(job_id: str) -> dict:
+        """Run the workflow that is drawn: each step runs its skill's script in its own folder."""
+        job = job_or_404(job_id)
+        state = job.snapshot()
+        if state["status"] == "running":
+            raise HTTPException(409, "The workflow is still being built.")
+        if not (state["workflow"] or {}).get("nodes"):
+            raise HTTPException(409, "There is no workflow to run yet.")
+        if (state["run"] or {}).get("status") == "running":
+            raise HTTPException(409, "The workflow is already running.")
+        runner.execute(job)
+        return job.snapshot()
+
+    @app.post("/api/papers/{job_id}/run/stop")
+    def stop_run(job_id: str) -> dict:
+        job = job_or_404(job_id)
+        job.stop_run.set()
+        return job.snapshot()
+
+    @app.get("/api/papers/{job_id}/run/file")
+    def run_file(job_id: str, path: str) -> FileResponse:
+        """A file a step wrote. `path` is relative to the run folder and may not leave it."""
+        root = job_or_404(job_id).run_dir().resolve()
+        target = (root / path).resolve()
+        if root not in target.parents or not target.is_file():
+            raise HTTPException(404, "No such file in this run.")
+        return FileResponse(target)
+
+    @app.get("/api/tools")
+    def tools() -> dict:
+        """Where the outside programs are, from tools.yaml, and whether each one was found."""
+        return config.tools()
 
     @app.get("/api/health")
     def health() -> dict:
