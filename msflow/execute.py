@@ -49,22 +49,27 @@ def _looks_like_option(value: str) -> bool:
 DOWNLOAD_HOSTS = ("uniprot.org", "ebi.ac.uk", "ncbi.nlm.nih.gov", "thegpm.org")
 
 
-def unsafe(value: str) -> str:
+def unsafe(value: str, link_allowed: bool = False) -> str:
     """Why a plain parameter value must not reach a script, or "" if it may.
 
     A plain value is a threshold, a column name, a title. One that is a path could make a
     script read a file elsewhere on the computer; one that is a link could make it fetch
-    from anywhere, so only https links to the known database hosts are let through.
+    from anywhere. Scripts split some values on commas or semicolons, so every piece is
+    checked as well as the whole. A link is let through only for a parameter that is a
+    link (`url`), and only if it is https to a known database host.
     """
-    if "://" in value:
-        from urllib.parse import urlsplit
-        link = urlsplit(value.strip())
-        host = (link.hostname or "").lower()
-        ok = link.scheme == "https" and any(host == h or host.endswith("." + h) for h in DOWNLOAD_HOSTS)
-        return "" if ok else "it is a link to somewhere other than the sequence databases"
-    v = value.strip()
-    if re.match(r"[A-Za-z]:", v) or v.startswith(("/", "\\", "~")) or ".." in re.split(r"[\\/]", v):
-        return "it is a file path, and steps only read files from the steps that feed them"
+    for v in {value.strip(), *(piece.strip() for piece in re.split(r"[,;]", value))}:
+        if ".." in re.split(r"[\\/]", v):
+            return "it climbs out of its folder with '..'"
+        if "://" in v:
+            from urllib.parse import urlsplit
+            link = urlsplit(v)
+            host = (link.hostname or "").lower()
+            if not (link_allowed and link.scheme == "https" and any(host == h or host.endswith("." + h) for h in DOWNLOAD_HOSTS)):
+                return ("it is a link to somewhere other than the sequence databases" if link_allowed
+                        else "it is a link, and this parameter does not take one")
+        elif re.match(r"[A-Za-z]:", v) or v.startswith(("/", "\\", "~")):
+            return "it is a file path, and steps only read files from the steps that feed them"
     return ""
 
 
@@ -210,7 +215,8 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
         if value is None or str(value).strip() == "":
             continue
         if args is plain:
-            why = next(filter(None, (unsafe(str(v)) for v in (value if isinstance(value, (list, tuple)) else [value]))), "")
+            link = name == "url" or name.endswith("_url")
+            why = next(filter(None, (unsafe(str(v), link) for v in (value if isinstance(value, (list, tuple)) else [value]))), "")
             if why:
                 notes.append(f"{name} was left out: {why}")
                 continue

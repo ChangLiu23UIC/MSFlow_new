@@ -164,8 +164,12 @@ def test_the_workflow_cannot_point_a_step_at_files_elsewhere_or_slip_in_options(
     twice = final["steps"]["twice"]
     assert twice["state"] == "done" and twice["wiring"][0] == "input = 01_table/table.csv"   # not the absolute path
     assert not elsewhere.exists() and twice["files"] == ["02_twice/elsewhere.csv"]
-    assert "ids ['Protein', '" in twice["log"] and "'-3']" in twice["log"]                 # the option-like value is gone
-    assert any("look like options" in note for note in twice["wiring"])
+    assert any("id_columns was left out: it is a file path" in note for note in twice["wiring"])
+
+    final = go(lib, tmp_path / "c", [node("table", "make-table"), node("twice", "double", input="x", output="y.csv", id_columns="Protein,--output,-3")],
+               [("table", "twice")])
+    assert "ids ['Protein', '-3']" in final["steps"]["twice"]["log"]                        # the option-like value is gone
+    assert any("look like options" in note for note in final["steps"]["twice"]["wiring"])
 
     # With nothing feeding it, an absolute path is still not read.
     alone = go(lib, tmp_path / "b", [node("twice", "double", input=str(secret), output="y.csv")], [])
@@ -174,11 +178,14 @@ def test_the_workflow_cannot_point_a_step_at_files_elsewhere_or_slip_in_options(
 
 def test_plain_values_that_are_paths_or_stray_links_never_reach_a_script():
     for bad in ("C:/Windows/win.ini", "/etc/passwd", "\\\\host\\share\\x", "../../secret.json", "~/x", "file:///c:/x",
-                "http://uniprot.org/x.fasta", "https://127.0.0.1/x", "https://uniprot.org.evil.example/x", "ftp://ftp.uniprot.org/x"):
-        assert execute.unsafe(bad), bad
-    for fine in ("Protein", "Intensity H/L", "0.05", "-1.5", '{"a": ["s1", "s2"]}', "Treated vs control",
+                "http://uniprot.org/x.fasta", "https://127.0.0.1/x", "https://uniprot.org.evil.example/x", "ftp://ftp.uniprot.org/x",
+                "https://rest.uniprot.org/a/../../x", "KEGG_2021_Human, C:/secret.gmt", "GO; /etc/passwd", "a,../b.gmt"):
+        assert execute.unsafe(bad, link_allowed=True), bad
+    for fine in ("Protein", "Intensity H/L", "0.05", "-1.5", "Treated vs control", "KEGG_2021_Human,GO_Biological_Process_2023",
                  "https://rest.uniprot.org/uniprotkb/stream?query=x", "https://ftp.thegpm.org/fasta/cRAP/crap.fasta"):
-        assert not execute.unsafe(fine), fine
+        assert not execute.unsafe(fine, link_allowed=True), fine
+    assert not execute.unsafe('{"a": ["s1", "s2"], "b": ["s3"]}')
+    assert execute.unsafe("https://rest.uniprot.org/uniprotkb/stream?query=x")     # a link where none belongs
 
 
 def test_a_path_in_a_plain_parameter_is_left_out_and_said(lib, tmp_path):
