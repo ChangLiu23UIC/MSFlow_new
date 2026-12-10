@@ -22,9 +22,9 @@ Raw files were searched with MaxQuant. Intensities were normalised by vsn and te
 
 ## Results
 
-Figure 2. A, volcano plot of protein abundance between drug- and DMSO-treated cells.
+Figure 2. A, volcano plot of protein abundance between drug- and DMSO-treated cells. B, hierarchical clustering of the regulated proteins. C, expression of EED in patient tumours shown as violin plots.
 
-Figure 3. Western blot of EED.
+Figure 3. Western blot of EED in the lysates of the indicated cell lines.
 
 ## References
 
@@ -37,6 +37,26 @@ def reply(*entries, **other):
             "multiple_testing": None, "alpha": None, "fold_change_min": None, "reported_in": None}
     return {"processing": other.get("processing", {}), "conditions": other.get("conditions", []),
             "comparisons": other.get("comparisons", []), "analyses": [{**base, **e} for e in entries]}
+
+
+PANELS = {"panels": [
+    {"panel": "A", "shows": "Volcano plot of abundance", "plot": "volcano_plot", "data": "mass_spectrometry"},
+    {"panel": "B", "shows": "Clustering of regulated proteins", "plot": "heatmap", "data": "mass_spectrometry"},
+    {"panel": "C", "shows": "EED in patient tumours", "plot": "violin_plot", "data": "other_omics"},
+    {"panel": "D", "shows": "A PCA nobody drew", "plot": "pca", "data": "mass_spectrometry"},   # the legend never says PCA
+    {"panel": "E", "shows": "bad", "plot": "pie", "data": "mass_spectrometry"},                 # not a known plot
+]}
+BLOT = {"panels": [{"panel": "", "shows": "A western blot", "plot": "blot_or_microscopy", "data": "mass_spectrometry"}]}
+
+
+def test_figures_are_found_under_images_and_read_one_by_one():
+    text = PAPER.replace("Figure 3. Western blot of EED in the lysates of the indicated cell lines.", "![](images/x.jpg)  \nFig. 3 Western blot of EED in the lysates of the indicated cell lines.")
+    assert [label for label, _ in analyses.figures(text)] == ["Fig. 2", "Fig. 3"]
+    assert analyses.figures("As shown in Fig. 2\n\nFig. 2 too short") == []
+
+    replies = iter([json.dumps(PANELS), "not json"])
+    read_, failed = analyses.read_figures(text, lambda messages, schema: next(replies))
+    assert [f["figure"] for f in read_] == ["Fig. 2"] and failed == ["Fig. 3: the model's answer could not be used"]
 
 
 def test_excerpt_keeps_the_analysis_parts_and_stops_at_the_references():
@@ -89,14 +109,25 @@ def test_ids_order_needs_and_values_are_put_right():
 def test_read_asks_once_and_reports_an_answer_it_cannot_use():
     asked = []
 
-    def ask(messages):
+    def ask(messages, schema=None):
         asked.append(messages)
-        return json.dumps(reply({"type": "differential_abundance", "id": "t"}))
-    assert analyses.read(PAPER, ask=ask)["analyses"][0]["id"] == "differential"
-    assert len(asked) == 1 and "normalised by vsn" in asked[0][1]["content"]
+        if schema is analyses.FIGURE_SCHEMA:
+            return json.dumps(PANELS if "volcano" in messages[1]["content"] else BLOT)
+        return json.dumps(reply({"type": "differential_abundance", "id": "t", "test": "limma"}))
+    found = analyses.read(PAPER, ask=ask)
+    assert len(asked) == 3 and "normalised by vsn" in asked[0][1]["content"]       # the paper, then one call per figure
+    assert asked[1][1]["content"].startswith("Fig. 2. A, volcano plot")
+    # The mass spec panels became analyses; the violin plot of patient RNA and the blot did not.
+    assert [(a["id"], a["needs"], a.get("figures")) for a in found["analyses"]] == [
+        ("differential", ["processing"], None), ("volcano", ["differential"], ["Fig. 2a"]), ("heatmap", ["processing"], ["Fig. 2b"])]
+    assert [(p["panel"], p["plot"], p["data"]) for p in found["figures"][0]["panels"]] == [
+        ("a", "volcano_plot", "mass_spectrometry"), ("b", "heatmap", "mass_spectrometry"),
+        ("c", "violin_plot", "other_omics"), ("d", "other", "mass_spectrometry")]
+    assert found["figures"][1] == {"figure": "Fig. 3", "panels": [
+        {"panel": "", "shows": "A western blot", "plot": "blot_or_microscopy", "data": "lab_assay"}]}
 
     with pytest.raises(analyses.AnalysesError, match="cut off"):
-        analyses.read(PAPER, ask=lambda messages: '{"processing": {"softw')
+        analyses.read(PAPER, ask=lambda messages, schema=None: '{"processing": {"softw')
     with pytest.raises(analyses.AnalysesError, match="data analysis"):
         analyses.read("# A Paper\n\nNothing relevant.", ask=ask)
 

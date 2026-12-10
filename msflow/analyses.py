@@ -2,8 +2,14 @@
 
 The database search settings come from Paper_model (step 3). What follows the search
 (normalisation, the statistical test, the plots) is only in the paper's own words, so a
-model reads it: the parts of the paper that talk about data analysis are picked out by
-keyword, and the model answers in JSON held to a schema by the server.
+model reads it, in two passes, answering in JSON held to a schema by the server:
+
+1. The parts of the paper that talk about data analysis, picked out by keyword, give
+   the processing, the conditions and the statistical test.
+2. Each figure legend, one call per figure, gives its panels: what plot each one is and
+   whether it shows this study's mass spectrometry data. A paper's figures also hold
+   western blots, RNA data and cell assays; those cannot be redrawn from the dataset,
+   so only the mass spectrometry panels become analyses. The rest are listed as skipped.
 
 Nothing the model says is taken on trust where code can check it: an analysis is kept
 only if the paper uses the words for it (no volcano plot unless "volcano" is in the
@@ -24,7 +30,8 @@ from . import config
 
 MAX_EXCERPT_CHARS = 30000   # about 8k tokens, a third of Gemma's context as it is served
 MAX_PARAGRAPH_CHARS = 1800  # a keyword paragraph longer than this is cut
-MAX_REPLY_TOKENS = 2500
+MAX_REPLY_TOKENS = 4500     # a paper with many analyses, each with a quote, needs the room
+MAX_FIGURES = 12
 MAX_ANALYSES = 12
 TEMPERATURE = 0.1
 
@@ -40,13 +47,28 @@ TYPES = {
     "interaction_network": r"network|string|interact",
     "venn_diagram": r"venn",
     "identification_summary": r"identif",
+    "violin_plot": r"violin",
+    "box_plot": r"box ?plot",
+    "scatter_plot": r"scatter",
+    "bar_plot": r"",          # legends rarely say "bar"; taken from the figure pass on its word
     "other": r"",
 }
 
 # Short ids, one per kind. `other` keeps the id the model gave it.
 _IDS = {"differential_abundance": "differential", "volcano_plot": "volcano", "pca": "pca", "heatmap": "heatmap",
         "correlation": "correlation", "clustering": "clustering", "pathway_enrichment": "enrichment",
-        "interaction_network": "network", "venn_diagram": "venn", "identification_summary": "identification"}
+        "interaction_network": "network", "venn_diagram": "venn", "identification_summary": "identification",
+        "violin_plot": "violin", "box_plot": "boxplot", "scatter_plot": "scatter", "bar_plot": "barplot"}
+
+# What a figure panel can be. The ones in _PANEL_TYPE are analyses; the rest are not redrawn.
+_PANEL_TYPE = {"volcano_plot": "volcano_plot", "heatmap": "heatmap", "pca": "pca", "venn_diagram": "venn_diagram",
+               "violin_plot": "violin_plot", "box_plot": "box_plot", "bar_plot": "bar_plot",
+               "scatter_plot": "scatter_plot", "enrichment": "pathway_enrichment",
+               "interaction_network": "interaction_network"}
+# The words a legend uses for a panel, where they are wider than the paper-level ones in TYPES.
+_PANEL_WORDS = {"heatmap": r"heat ?map|cluster"}
+PLOTS = list(_PANEL_TYPE) + ["survival_curve", "blot_or_microscopy", "schematic", "other"]
+DATA = ["mass_spectrometry", "other_omics", "lab_assay", "none"]
 # Plots whose name in a figure caption means one thing only. A small model overlooks
 # some, so a caption that names one adds it even when the model did not.
 _IN_CAPTIONS = ("volcano_plot", "venn_diagram", "pca", "heatmap")
@@ -62,6 +84,8 @@ _KEYWORDS = re.compile(
     r"q[- ]?value|benjamini|volcano|\bpca\b|principal component|heat ?map|cluster|correlat|"
     r"enrich|gene ontology|kegg|reactome|venn|significan|differential|replicate|contaminant", re.I)
 _CAPTION = re.compile(r"^\s*(fig(ure)?\.?|table)\s*\w+", re.I)
+_FIGURE = re.compile(r"^(fig(?:ure)?\.?\s*\d+)\b[.:|]?\s*(.*)$", re.I)
+_IMAGE = re.compile(r"^!\[[^\]]*\]\([^)]*\)\s*$")
 _END = re.compile(r"^(references|bibliography|literature cited)\b", re.I)
 
 PROMPT = """\
@@ -87,6 +111,35 @@ differential test).
   - alpha and fold_change_min: the thresholds as plain numbers, as the paper states \
 them (a fold change, not its log).
 """
+
+FIGURE_PROMPT = """\
+You are given the legend of one figure from a proteomics paper. The study measured \
+proteins by mass spectrometry; its figures also show other experiments.
+
+List every lettered panel (a, b, c, ...). When the legend groups panels ("d-f"), give \
+one entry for the group. For a figure without letters, give one entry with panel "".
+- shows: what the panel shows, in at most 15 words.
+- plot: the kind of plot. Use the name the legend gives (volcano plot, heatmap, violin \
+plot, ...). Hierarchical clustering drawn as a coloured matrix is a heatmap. Gene \
+Ontology or pathway terms are enrichment. A protein-protein interaction network is \
+interaction_network. Western blots, immunoblots, gels and \
+micrographs are blot_or_microscopy. Workflows and models are schematic.
+- data: where the plotted values come from.
+  mass_spectrometry: proteins measured by mass spectrometry in this study (the \
+proteome, the secretome, identified or quantified proteins).
+  other_omics: RNA, transcriptome, microarray, FPKM, gene expression, patient cohorts.
+  lab_assay: western blot, PCR, luciferase, cell viability, and other bench assays.
+  none: a schematic.
+"""
+
+FIGURE_SCHEMA = {
+    "type": "object", "required": ["panels"],
+    "properties": {"panels": {"type": "array", "maxItems": 14, "items": {
+        "type": "object", "required": ["panel", "shows", "plot", "data"],
+        "properties": {"panel": {"type": "string"}, "shows": {"type": "string"},
+                       "plot": {"type": "string", "enum": PLOTS},
+                       "data": {"type": "string", "enum": DATA}}}}},
+}
 
 _TEXT = {"type": ["string", "null"]}
 _NUMBER = {"type": ["number", "null"]}
@@ -132,7 +185,7 @@ def excerpt(markdown: str) -> str:
     """
     blocks, heading, in_analysis = [], "", False     # (position, rank, heading, text)
     for position, block in enumerate(re.split(r"\n\s*\n", markdown or "")):
-        block = block.strip()
+        block = "\n".join(line for line in block.splitlines() if not _IMAGE.match(line.strip())).strip()
         if not block:
             continue
         if block.startswith("#"):
@@ -175,25 +228,97 @@ def _body(markdown: str) -> str:
 
 
 def captions(markdown: str) -> list[str]:
-    """The figure and table captions of the paper, before its reference list."""
-    found = []
-    for block in re.split(r"\n\s*\n", markdown or ""):
-        block = block.strip()
-        if block.startswith("#") and _END.match(block.lstrip("# ").strip()):
-            break
-        if _CAPTION.match(block):
-            found.append(" ".join(block.split()))
-    return found
+    """The figure and table captions of the paper, before its reference list.
+
+    By line, not by paragraph: MinerU often puts a caption straight under its image.
+    """
+    return [" ".join(line.split()) for line in _body(markdown).splitlines() if _CAPTION.match(line)]
 
 
-def ask_model(messages: list[dict]) -> str:
-    """The model's reply text, held to SCHEMA by the server."""
+def figures(markdown: str) -> list[tuple[str, str]]:
+    """(label, legend) of each numbered figure, e.g. ("Fig. 3", "Generation of ... a The volcano plot ...")."""
+    found: dict[str, tuple[str, str]] = {}
+    for line in captions(markdown):
+        m = _FIGURE.match(line)
+        if not m or len(m.group(2)) < 40:              # a mention in running text, not a legend
+            continue
+        number = re.search(r"\d+", m.group(1)).group(0)
+        if len(m.group(2)) > len(found.get(number, ("", ""))[1]):
+            found[number] = (f"Fig. {number}", m.group(2))
+    return [found[n] for n in sorted(found, key=int)][:MAX_FIGURES]
+
+
+def read_figures(markdown: str, ask: Callable) -> tuple[list[dict], list[str]]:
+    """Every figure's panels as the model classed them, and the figures it could not read.
+
+    One short call per figure: a small model sorts ten panels of one legend far better
+    than sixty panels of six.
+    """
+    read_, failed = [], []
+    for label, legend in figures(markdown):
+        try:
+            reply = json.loads(ask([{"role": "system", "content": FIGURE_PROMPT},
+                                    {"role": "user", "content": f"{label}. {legend}"}], FIGURE_SCHEMA))
+            panels = reply["panels"] if isinstance(reply, dict) else None
+        except (AnalysesError, requests.RequestException, ValueError, KeyError):
+            panels = None
+        if not isinstance(panels, list):
+            failed.append(f"{label}: the model's answer could not be used")
+            continue
+        kept = []
+        for p in panels:
+            if not isinstance(p, dict) or p.get("plot") not in PLOTS or p.get("data") not in DATA:
+                continue
+            plot, data = p["plot"], p["data"]
+            words = _PANEL_WORDS.get(plot) or TYPES.get(_PANEL_TYPE.get(plot, ""), "")
+            if words and not re.search(words, legend, re.I):
+                plot = "other"                         # the legend never names that plot
+            if plot in ("schematic", "blot_or_microscopy") and data == "mass_spectrometry":
+                data = "none" if plot == "schematic" else "lab_assay"
+            kept.append({"panel": re.sub(r"[^a-z0-9,–-]", "", str(p.get("panel") or "").lower())[:8],
+                         "shows": (_text(p.get("shows")) or "")[:160], "plot": plot, "data": data})
+        read_.append({"figure": label, "panels": kept})
+    return read_, failed
+
+
+def add_panels(found: dict, figures_read: list[dict]) -> None:
+    """Make the mass spectrometry panels analyses of `found` (as `clean` returned it), in place."""
+    analyses_ = found["analyses"] or []
+    test = next((a["id"] for a in analyses_ if a["type"] == "differential_abundance"), None)
+    for figure in figures_read:
+        for p in figure["panels"]:
+            kind = _PANEL_TYPE.get(p["plot"])
+            if not kind or p["data"] != "mass_spectrometry":
+                continue
+            where = figure["figure"] + p["panel"]
+            entry = next((a for a in analyses_ if a["type"] == kind), None)
+            if entry is None:
+                if len(analyses_) >= MAX_ANALYSES:
+                    continue
+                entry = {"id": _IDS[kind], "type": kind, "needs": ["processing"], "figures": [],
+                         "evidence": p["shows"], "note": "from the figure legend"}
+                analyses_.append(entry)
+            entry.setdefault("figures", [])
+            if where not in entry["figures"]:
+                entry["figures"].append(where)
+    if any(a["type"] == "volcano_plot" for a in analyses_) and not test:
+        test = "differential"
+        analyses_.insert(0, {"id": test, "type": "differential_abundance", "needs": ["processing"],
+                             "note": "not described on its own; implied by the volcano plot"})
+    for a in analyses_:
+        if a["type"] in ("volcano_plot", "venn_diagram") and test:
+            a["needs"] = [test]
+    found["analyses"] = analyses_ or None
+
+
+def ask_model(messages: list[dict], schema: dict | None = None) -> str:
+    """The model's reply text, held to `schema` (SCHEMA unless given) by the server."""
     headers = {"Authorization": f"Bearer {config.dag_api_key()}"} if config.dag_api_key() else {}
     r = requests.post(f"{config.dag_url()}/chat/completions", headers=headers, timeout=600, json={
         "model": config.dag_model(), "messages": messages,
         "temperature": TEMPERATURE, "max_tokens": MAX_REPLY_TOKENS,
         "response_format": {"type": "json_schema",
-                            "json_schema": {"name": "paper_analyses", "strict": True, "schema": SCHEMA}},
+                            "json_schema": {"name": "paper_analyses", "strict": True, "schema": schema or SCHEMA}},
     })
     if not r.ok:
         raise AnalysesError(f"The model answered {r.status_code}: {r.text[:300]}")
@@ -215,8 +340,12 @@ def _number(value) -> float | int | None:
     return int(value) if float(value).is_integer() else value
 
 
-def clean(reply: dict, paper_text: str) -> dict:
+def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
     """The model's answer with everything code can check, checked.
+
+    `caption_backstop` adds a plot that a figure caption names and the model did not
+    list. It is for when the figure legends were not read panel by panel: it cannot
+    tell a heatmap of the proteome from a heatmap of something else.
 
     Returns {"processing", "conditions", "comparisons", "analyses", "dropped"}; `dropped`
     says which analyses were left out and why.
@@ -270,7 +399,7 @@ def clean(reply: dict, paper_text: str) -> dict:
                 entry[key] = _text(a[key])[:240]
         analyses.append(entry)
 
-    for kind in _IN_CAPTIONS:
+    for kind in _IN_CAPTIONS if caption_backstop else ():
         caption = next((c for c in captions(paper_text) if re.search(TYPES[kind], c, re.I)), None)
         if caption and not any(a["type"] == kind for a in analyses) and len(analyses) < MAX_ANALYSES:
             found = re.search(TYPES[kind], caption, re.I)
@@ -296,8 +425,9 @@ def clean(reply: dict, paper_text: str) -> dict:
             "analyses": analyses or None, "dropped": dropped}
 
 
-def read(markdown: str, ask: Callable[[list[dict]], str] = ask_model) -> dict:
-    """What the paper did after the search, as `clean` returns it. AnalysesError if it cannot be read."""
+def read(markdown: str, ask: Callable = ask_model) -> dict:
+    """What the paper did after the search: `clean`'s result plus "figures" (every figure's
+    panels, see `read_figures`). AnalysesError if the paper cannot be read at all."""
     picked = excerpt(markdown)
     if not picked:
         raise AnalysesError("No part of the paper talks about data analysis.")
@@ -312,7 +442,12 @@ def read(markdown: str, ask: Callable[[list[dict]], str] = ask_model) -> dict:
         raise AnalysesError("The model's answer was cut off or was not JSON.") from None
     if not isinstance(reply, dict):
         raise AnalysesError("The model's answer was not a JSON object.")
-    return clean(reply, markdown)
+    figures_read, failed = read_figures(markdown, ask)
+    found = clean(reply, markdown, caption_backstop=not figures_read)
+    add_panels(found, figures_read)
+    found["figures"] = figures_read
+    found["dropped"] = list(dict.fromkeys(found["dropped"] + failed))
+    return found
 
 
 def main() -> None:
@@ -333,7 +468,7 @@ def main() -> None:
         print(excerpt(text))
         return
     started = time.time()
-    print(yaml.safe_dump(read(text), sort_keys=False, allow_unicode=True, width=110))
+    print(yaml.safe_dump(read(text), sort_keys=False, allow_unicode=True, width=150))
     print(f"{len(excerpt(text))} characters shown to {config.dag_model()}, {time.time() - started:.0f}s")
 
 

@@ -347,9 +347,15 @@ function render(state) {
                   ['Imputation', p.imputation], ['Filters', (p.filters || []).join('; ')]].filter(r => r[1]);
     html += `<section class="fact"><h3>After the search</h3><div class="rows">` +
       prep.map(([k, v]) => `<span class="k">${k}</span><span>${esc(v)}</span>`).join('') +
-      state.analyses.items.map(a => `<span class="k">${esc(label(a.type))}</span><span>${esc([a.test, a.alpha && `alpha ${a.alpha}`, a.fold_change_min && `fold change ${a.fold_change_min}`, a.reported_in].filter(Boolean).join(', ') || 'No details found')}</span>` +
+      state.analyses.items.map(a => `<span class="k">${esc(label(a.type))}</span><span>${esc([a.test, a.alpha && `alpha ${a.alpha}`, a.fold_change_min && `fold change ${a.fold_change_min}`, (a.figures || []).join(', ') || a.reported_in].filter(Boolean).join(', ') || 'No details found')}</span>` +
         (a.note ? `<span class="note">${esc(a.note)}</span>` : '')).join('') +
       `</div><p class="legend">${state.analyses.items.length || prep.length ? 'A small model read these from the paper. Check them, and correct them in the Spec tab.' : 'The model found nothing in the paper. Add the analyses in the Spec tab.'}</p></section>`;
+  }
+  if (state.analyses && (state.analyses.figures || []).length) {
+    const FROM = { mass_spectrometry: 'mass spec', other_omics: 'RNA or other data', lab_assay: 'lab assay', none: 'schematic' };
+    html += `<section class="fact"><h3>Figure panels</h3><div class="rows">` +
+      state.analyses.figures.map(f => f.panels.map(p => `<span class="k">${esc(f.figure + p.panel)}</span><span title="${esc(p.shows)}">${esc(p.plot.replace(/_/g, ' '))} <span class="src${p.data === 'mass_spectrometry' ? '' : ' weak'}">${FROM[p.data]}</span></span>`).join('')).join('') +
+      `</div><p class="legend">Only panels tagged mass spec can be redrawn from the dataset, so only those become workflow steps. Hover a panel to see what it shows.</p></section>`;
   }
   $('facts').innerHTML = html;
 

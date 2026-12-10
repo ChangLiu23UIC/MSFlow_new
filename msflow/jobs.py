@@ -152,17 +152,23 @@ class Runner:
     def _analyses(self, job: Job) -> dict | None:
         """Step 4: a model reads what the paper did after the search. A failure here does not
         stop the job: the workflow is still built, as far as the search."""
-        job.step("analyses", "running", "Reading the methods and the figure captions")
+        job.step("analyses", "running", "Reading the methods, then each figure legend. About a minute.")
         try:
             reading = self.read_analyses(job.markdown)
         except Exception as e:
             job.step("analyses", "failed", str(e))
             return None
         found = reading.get("analyses") or []
+        figures = reading.get("figures") or []
+        panels = [p for f in figures for p in f["panels"]]
         job.update(analyses={"items": found, "processing": reading.get("processing"),
-                             "dropped": reading.get("dropped") or []})
-        job.step("analyses", "done", f"Found {len(found)}: " + ", ".join(a["id"] for a in found) if found
-                 else "Found none in the paper. Add them to the spec by hand.")
+                             "figures": figures, "dropped": reading.get("dropped") or []})
+        detail = (f"Found {len(found)}: " + ", ".join(a["id"] for a in found) if found
+                  else "Found none in the paper. Add them to the spec by hand.")
+        if panels:
+            ms = sum(p["data"] == "mass_spectrometry" for p in panels)
+            detail += f". {ms} of {len(panels)} figure panels show the mass spec data"
+        job.step("analyses", "done", detail)
         return reading
 
     def _build(self, job: Job) -> None:

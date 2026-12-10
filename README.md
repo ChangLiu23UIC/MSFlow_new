@@ -11,9 +11,13 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
 4. **Work out the analyses** (`msflow/analyses.py`): Gemma 4 E4B reads the parts of the
    paper about data analysis and the figure captions, and fills in `processing`,
    `design.conditions`, `design.comparisons` and `analyses` in the spec. Code checks the
-   answer: an analysis is kept only if the paper uses the words for it, and a plot named
-   in a figure caption is added when the model overlooked it. It is a small model, so
-   check what it found (left side of the page, "After the search").
+   answer: an analysis is kept only if the paper uses the words for it. Each figure
+   legend is then read on its own, panel by panel: what plot it is, and whether it shows
+   the mass spectrometry data or something else (RNA data, western blots, cell assays).
+   Only the mass spectrometry panels become analyses; the others are listed on the page
+   as skipped. It is a small model, so check what it found (left side of the page,
+   "After the search" and "Figure panels"). Command line:
+   `python -m msflow.analyses data/pdf_cache/<hash>-pipeline/doc/auto/doc.md`.
 5. **Build the workflow graph** from the paper spec (`msflow/dag.py`): Gemma calls four
    checked tools to add skills and connect them. On the page the graph is drawn as it
    grows; click a step to see its parameters. The Spec tab is editable: change the
