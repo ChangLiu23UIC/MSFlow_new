@@ -25,8 +25,12 @@ def yes(value: str) -> bool:
 def find_inputs(source: Path, pattern: str, recursive: bool) -> list[Path]:
     if source.is_file() or source.suffix.lower() == ".d":
         return [source]
+    if "/" in pattern or "\\" in pattern or ".." in pattern:      # a file name pattern, never a path
+        print(f"Ignoring the file pattern {pattern!r}: it may not contain a folder. Using *.raw.", file=sys.stderr)
+        pattern = "*.raw"
+    root = source.resolve()
     found = source.rglob(pattern) if recursive else source.glob(pattern)
-    return sorted(p for p in found if p.suffix.lower() in VENDOR_ENDINGS)
+    return sorted(p for p in found if p.suffix.lower() in VENDOR_ENDINGS and root in p.resolve().parents)
 
 
 def main() -> int:

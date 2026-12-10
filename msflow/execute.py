@@ -45,6 +45,29 @@ def _looks_like_option(value: str) -> bool:
     return value.startswith("-") and not re.fullmatch(r"-\d+(\.\d+)?", value)
 
 
+# Hosts a step may download from: the sequence databases and the contaminant list.
+DOWNLOAD_HOSTS = ("uniprot.org", "ebi.ac.uk", "ncbi.nlm.nih.gov", "thegpm.org")
+
+
+def unsafe(value: str) -> str:
+    """Why a plain parameter value must not reach a script, or "" if it may.
+
+    A plain value is a threshold, a column name, a title. One that is a path could make a
+    script read a file elsewhere on the computer; one that is a link could make it fetch
+    from anywhere, so only https links to the known database hosts are let through.
+    """
+    if "://" in value:
+        from urllib.parse import urlsplit
+        link = urlsplit(value.strip())
+        host = (link.hostname or "").lower()
+        ok = link.scheme == "https" and any(host == h or host.endswith("." + h) for h in DOWNLOAD_HOSTS)
+        return "" if ok else "it is a link to somewhere other than the sequence databases"
+    v = value.strip()
+    if re.match(r"[A-Za-z]:", v) or v.startswith(("/", "\\", "~")) or ".." in re.split(r"[\\/]", v):
+        return "it is a file path, and steps only read files from the steps that feed them"
+    return ""
+
+
 def is_output(name: str) -> bool:
     return name == "output" or name.startswith("output_") or name.endswith("_output")
 
@@ -186,6 +209,11 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
             continue
         if value is None or str(value).strip() == "":
             continue
+        if args is plain:
+            why = next(filter(None, (unsafe(str(v)) for v in (value if isinstance(value, (list, tuple)) else [value]))), "")
+            if why:
+                notes.append(f"{name} was left out: {why}")
+                continue
         many = [str(v).strip() for v in value] if isinstance(value, (list, tuple)) else None
         if flag in script.lists:     # the model writes "a,b,c"; the script wants a b c
             items = many or [v.strip() for v in str(value).split(",") if v.strip()]

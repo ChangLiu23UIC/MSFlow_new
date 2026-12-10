@@ -172,6 +172,22 @@ def test_the_workflow_cannot_point_a_step_at_files_elsewhere_or_slip_in_options(
     assert alone["steps"]["twice"]["state"] == "failed"
 
 
+def test_plain_values_that_are_paths_or_stray_links_never_reach_a_script():
+    for bad in ("C:/Windows/win.ini", "/etc/passwd", "\\\\host\\share\\x", "../../secret.json", "~/x", "file:///c:/x",
+                "http://uniprot.org/x.fasta", "https://127.0.0.1/x", "https://uniprot.org.evil.example/x", "ftp://ftp.uniprot.org/x"):
+        assert execute.unsafe(bad), bad
+    for fine in ("Protein", "Intensity H/L", "0.05", "-1.5", '{"a": ["s1", "s2"]}', "Treated vs control",
+                 "https://rest.uniprot.org/uniprotkb/stream?query=x", "https://ftp.thegpm.org/fasta/cRAP/crap.fasta"):
+        assert not execute.unsafe(fine), fine
+
+
+def test_a_path_in_a_plain_parameter_is_left_out_and_said(lib, tmp_path):
+    final = go(lib, tmp_path, [node("table", "make-table", rows="C:/Windows/win.ini")], [])
+    assert final["steps"]["table"]["state"] == "done"                     # the script's own default was used
+    assert "rows was left out: it is a file path" in final["steps"]["table"]["wiring"][0]
+    assert "win.ini" not in final["steps"]["table"]["command"]
+
+
 def test_a_step_past_the_time_limit_is_stopped(lib, tmp_path):
     skill(lib, "slow", [], ["*.csv"], ["output"], """
         import argparse, time

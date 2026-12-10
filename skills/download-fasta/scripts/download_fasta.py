@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 # Common organism name → UniProt proteome ID mapping
 UNIPROT_PROTEOMES = {
@@ -124,6 +124,29 @@ def resolve_ncbi_url(organism):
     return url, tax_id
 
 
+ALLOWED_HOSTS = ("uniprot.org", "ebi.ac.uk", "ncbi.nlm.nih.gov", "thegpm.org")
+
+
+def check_url(url):
+    """Only https links to the sequence database hosts are fetched, redirects included."""
+    from urllib.parse import urlsplit
+
+    link = urlsplit(url)
+    host = (link.hostname or "").lower()
+    if link.scheme != "https" or not any(host == h or host.endswith("." + h) for h in ALLOWED_HOSTS):
+        print(f"Refusing to download from {url}: only https links to {', '.join(ALLOWED_HOSTS)} are allowed.")
+        sys.exit(1)
+
+
+class _CheckedRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urlopen = build_opener(_CheckedRedirects).open
+
+
 def download_file(url, output_path):
     """
     Download a file from URL with progress reporting.
@@ -136,6 +159,7 @@ def download_file(url, output_path):
         int: Number of bytes downloaded
     """
     print(f"Downloading from: {url}")
+    check_url(url)
 
     req = Request(url)
     req.add_header("User-Agent", "AgentFlow/1.0 (proteomics workflow tool)")
