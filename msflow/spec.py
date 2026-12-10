@@ -143,6 +143,12 @@ def _leaves(node):
             yield child
 
 
+def count_missing(spec: dict) -> int:
+    """How many fields of a spec are null, counted the way `build` lists them."""
+    body = {k: v for k, v in spec.items() if k not in ("missing", "conflicts", "sources")}
+    return len(_nulls(body))
+
+
 def _why(path: str) -> str:
     parts = path.split(".")
     for n in range(len(parts), 0, -1):

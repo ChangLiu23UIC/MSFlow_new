@@ -22,6 +22,10 @@ class Accession(BaseModel):
     accession: str
 
 
+class Rebuild(BaseModel):
+    spec: str | None = None   # the edited spec (YAML); None builds from the saved one
+
+
 def create_app(runner: Runner | None = None) -> FastAPI:
     app = FastAPI(title="MSFlow")
     runner = runner or Runner()
@@ -78,6 +82,22 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         runner.restart_from_accession(job, accession)
         return job.snapshot()
 
+    @app.post("/api/papers/{job_id}/workflow")
+    def rebuild(job_id: str, body: Rebuild) -> dict:
+        """Build the workflow again, from the edited spec if one is sent."""
+        job = job_or_404(job_id)
+        if job.snapshot()["status"] == "running":
+            raise HTTPException(409, "Still working on this paper.")
+        if not job.spec_yaml:
+            raise HTTPException(409, "There is no spec to build from yet.")
+        if body.spec is not None:
+            try:
+                job.replace_spec(body.spec)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+        runner.rebuild(job)
+        return job.snapshot()
+
     @app.get("/api/health")
     def health() -> dict:
         url = config.paper_model_url()
@@ -85,7 +105,12 @@ def create_app(runner: Runner | None = None) -> FastAPI:
             up = requests.get(f"{url}/health", timeout=2).json()
         except (requests.RequestException, ValueError):
             up = None
-        return {"paper_model_url": url, "paper_model": up}
+        try:
+            dag_up = requests.get(f"{config.dag_url()}/models", timeout=2).ok
+        except requests.RequestException:
+            dag_up = False
+        return {"paper_model_url": url, "paper_model": up,
+                "dag_url": config.dag_url(), "dag_model": config.dag_model(), "dag_model_up": dag_up}
 
     @app.get("/")
     def index() -> FileResponse:

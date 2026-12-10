@@ -8,14 +8,19 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
 2. **Find the dataset**: the PXD accession the paper names most often.
 3. **Get the search settings** for that PXD from the Paper_model service (fine-tuned Granite).
 
-4. **Build the workflow graph** from a complete paper spec (`msflow/dag.py`): Gemma 4 E4B
-   calls four checked tools to add skills and connect them. Command line only so far:
+4. **Build the workflow graph** from the paper spec (`msflow/dag.py`): Gemma 4 E4B calls
+   four checked tools to add skills and connect them. On the page this runs by itself
+   after step 3 and the graph is drawn as it grows; click a step to see its parameters.
+   The Spec tab is editable: change the spec, press **Rebuild workflow**, and the edit is
+   saved and the graph built again. From the command line:
    `python -m msflow.dag templates/paper-spec.PXD043814.yaml --runs 10`.
    On the sample spec 8 of 10 builds passed the graph checks (2026-12-09); the parameter
    values it fills in are not yet reliable.
 
-Working out the analyses from the paper (so the spec is complete), showing the graph on
-the page, running it and chat are not built yet.
+Working out the analyses from the paper is not built yet, so an uploaded paper's spec
+has no `analyses` and its graph stops after the database search until you add them in
+the Spec tab (see `templates/paper-spec.PXD043814.yaml` for the format). Running the
+graph and chat are not built yet either.
 
 ## Run it
 

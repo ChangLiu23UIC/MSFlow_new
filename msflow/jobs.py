@@ -12,9 +12,12 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from . import config, paper, pdf, search_params, spec
+import yaml
 
-STEPS = [("read", "Read the PDF"), ("dataset", "Find the dataset"), ("search", "Get the search settings")]
+from . import config, dag, paper, pdf, search_params, skills, spec
+
+STEPS = [("read", "Read the PDF"), ("dataset", "Find the dataset"), ("search", "Get the search settings"),
+         ("build", "Draw the workflow")]
 
 
 class Job:
@@ -29,18 +32,35 @@ class Job:
             "id": self.id, "filename": filename, "status": "running",
             "steps": [{"key": k, "label": label, "state": "pending", "detail": ""} for k, label in STEPS],
             "paper": None, "dataset": None, "search": None, "spec": None,
+            "workflow": None, "build": None,
         }
+        self._spec_version = 0
 
     def write_spec(self, accession: str | None, record: dict | None) -> None:
         """The paper spec as far as the steps got, kept on the job and saved to disk."""
         built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record)
-        self.spec_yaml = spec.to_yaml(built)
+        self._save_spec(spec.to_yaml(built), len(built["missing"]), len(built["conflicts"]))
+
+    def replace_spec(self, text: str) -> None:
+        """The person edited the spec on the page. ValueError if it is not a usable spec."""
+        try:
+            edited = yaml.safe_load(text)
+        except yaml.YAMLError as e:
+            raise ValueError(f"The spec is not valid YAML: {e}") from None
+        if not isinstance(edited, dict):
+            raise ValueError("The spec must be a YAML mapping, like the one MSFlow wrote.")
+        conflicts = edited.get("conflicts")
+        self._save_spec(text, spec.count_missing(edited), len(conflicts) if isinstance(conflicts, list) else 0)
+
+    def _save_spec(self, text: str, missing: int, conflicts: int) -> None:
+        self.spec_yaml = text
         folder = config.data_dir() / "specs"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{self.pdf_path.stem}.yaml"
-        path.write_text(self.spec_yaml, encoding="utf-8")
-        self.update(spec={"path": str(path), "missing": len(built["missing"]),
-                          "conflicts": len(built["conflicts"])})
+        path.write_text(text, encoding="utf-8")
+        self._spec_version += 1   # the page reloads the spec when this changes
+        self.update(spec={"path": str(path), "missing": missing, "conflicts": conflicts,
+                          "version": self._spec_version})
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -58,12 +78,15 @@ class Job:
 
 
 class Runner:
-    """The steps themselves. `read_pdf` and `fetch` are parameters so tests can run
-    without MinerU or the Paper_model service."""
+    """The steps themselves. `read_pdf`, `fetch` and `build` are parameters so tests can
+    run without MinerU, the Paper_model service or the model that builds the graph."""
 
-    def __init__(self, read_pdf: Callable | None = None, fetch: Callable | None = None):
+    def __init__(self, read_pdf: Callable | None = None, fetch: Callable | None = None,
+                 build: Callable | None = None):
         self.read_pdf = read_pdf or (lambda path: pdf.parse_pdf(path, cache_dir=config.data_dir() / "pdf_cache"))
         self.fetch = fetch or search_params.fetch
+        self.build = build or (lambda paper_spec, on_change: dag.build(
+            paper_spec, skills.load(config.skills_dir()), on_change=on_change))
         self.jobs: dict[str, Job] = {}
 
     def start(self, filename: str, pdf_path: Path) -> Job:
@@ -74,8 +97,14 @@ class Runner:
 
     def restart_from_accession(self, job: Job, accession: str) -> None:
         """The person named the dataset (none found, the wrong one picked, or a retry)."""
-        job.update(status="running", search=None)
+        job.update(status="running", search=None, workflow=None, build=None)
+        job.step("build", "pending")
         threading.Thread(target=self._search, args=(job, accession, []), daemon=True).start()
+
+    def rebuild(self, job: Job) -> None:
+        """Build the workflow again from the job's spec as it is now (the person may have edited it)."""
+        job.update(status="running")
+        threading.Thread(target=self._build, args=(job,), daemon=True).start()
 
     def run(self, job: Job) -> None:
         job.step("read", "running", "Reading with MinerU. A few minutes for a new paper, instant after that.")
@@ -112,4 +141,40 @@ class Runner:
             return
         job.step("search", "done", f"Got {len(summary['rows'])} search settings")
         job.write_spec(accession, record)
-        job.update(search=summary, status="done")
+        job.update(search=summary)
+        self._build(job)
+
+    def _build(self, job: Job) -> None:
+        """Step 4: the model turns the spec into a graph; the page sees it grow."""
+        job.update(status="running", workflow=None, build=None)
+        job.step("build", "running", "Asking the model for the first step")
+
+        def on_change(workflow: dict) -> None:
+            job.update(workflow=copy.deepcopy(workflow))
+            job.step("build", "running", _size(workflow) + " so far")
+
+        try:
+            paper_spec = yaml.safe_load(job.spec_yaml)
+            result = self.build(paper_spec, on_change)
+        except Exception as e:  # the skills folder is missing, the spec will not load, ...
+            job.step("build", "failed", str(e))
+            job.update(status="failed", build={"ok": False, "summary": "", "problems": [str(e)],
+                                               "calls": 0, "rejected": 0, "no_analyses": False})
+            return
+        workflow = result["workflow"]
+        job.update(workflow=workflow, build={
+            "ok": result["ok"], "summary": result["summary"], "problems": result["problems"],
+            "calls": result["calls"], "rejected": result["rejected"],
+            "no_analyses": not paper_spec.get("analyses"),
+        })
+        if result["ok"]:
+            job.step("build", "done", "Drew " + _size(workflow))
+            job.update(status="done")
+        else:
+            job.step("build", "failed", "Not finished: " + "; ".join(result["problems"][:2]))
+            job.update(status="failed")
+
+
+def _size(workflow: dict) -> str:
+    nodes, edges = len(workflow["nodes"]), len(workflow["edges"])
+    return f"{nodes} step{'' if nodes == 1 else 's'}, {edges} link{'' if edges == 1 else 's'}"

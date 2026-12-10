@@ -14,6 +14,9 @@ from msflow.pdf import Block, Document
 
 RECORD = json.loads((Path(__file__).parent / "paper_model_PXD043814.json").read_text(encoding="utf-8"))
 PDF = b"%PDF-1.4 fake"
+WORKFLOW = {"title": "W", "description": "", "edges": [{"source": "convert", "target": "db-search", "label": None}],
+            "nodes": [{"id": "convert", "skill": "raw-to-mzml", "title": "Convert", "parameters": {}},
+                      {"id": "db-search", "skill": "mzml-database-search", "title": "Search", "parameters": {}}]}
 
 
 def doc(text: str) -> Document:
@@ -96,9 +99,17 @@ def client(tmp_path, monkeypatch):
         calls.append(acc)
         return RECORD
 
-    runner = Runner(read_pdf=lambda path: doc("Data are on PRIDE: PXD043814."), fetch=fetch)
+    builds = []   # the spec each build was given
+
+    def build(paper_spec, on_change):
+        builds.append(paper_spec)
+        on_change({"title": "W", "description": "", "nodes": WORKFLOW["nodes"][:1], "edges": []})
+        return {"ok": True, "workflow": WORKFLOW, "summary": "Searches the raw files.",
+                "problems": [], "calls": 4, "rejected": 1}
+
+    runner = Runner(read_pdf=lambda path: doc("Data are on PRIDE: PXD043814."), fetch=fetch, build=build)
     c = TestClient(create_app(runner))
-    c.runner, c.calls = runner, calls
+    c.runner, c.calls, c.builds = runner, calls, builds
     return c
 
 
@@ -228,3 +239,109 @@ def test_spec_is_still_written_when_paper_model_is_down(client):
     s = yaml.safe_load(client.get(f"/api/papers/{job['id']}/spec").text)
     assert s["dataset"]["accession"] == "PXD043814" and s["search"] is not None
     assert "search" in {m["field"] for m in s["missing"]}
+
+
+# --- step 4: the workflow on the page ---------------------------------------
+
+def upload(client):
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    return finished(client, job["id"])
+
+
+def test_upload_builds_the_workflow_from_the_spec(client):
+    state = upload(client)
+    assert state["status"] == "done"
+    assert step(state, "build") == {"key": "build", "label": "Draw the workflow",
+                                    "state": "done", "detail": "Drew 2 steps, 1 link"}
+    assert state["workflow"] == WORKFLOW
+    assert state["build"] == {"ok": True, "summary": "Searches the raw files.", "problems": [],
+                              "calls": 4, "rejected": 1, "no_analyses": True}
+    assert client.builds[0]["search"]["enzyme"] == "Trypsin/P"   # built from the spec just written
+
+
+def test_unfinished_graph_is_kept_and_reported(client):
+    partial = {**WORKFLOW, "edges": []}
+    client.runner.build = lambda paper_spec, on_change: {
+        "ok": False, "workflow": partial, "summary": "", "calls": 9, "rejected": 6,
+        "problems": ["the model made 6 rejected calls in a row", "node 'convert' has no edges"]}
+    state = upload(client)
+    assert state["status"] == "failed" and state["search"] is not None
+    assert step(state, "build")["state"] == "failed"
+    assert "6 rejected calls" in step(state, "build")["detail"]
+    assert state["workflow"] == partial and state["build"]["ok"] is False
+
+
+def test_build_that_crashes_fails_only_its_own_step(client):
+    def crash(paper_spec, on_change):
+        raise FileNotFoundError("no skills folder")
+    client.runner.build = crash
+    state = upload(client)
+    assert step(state, "search")["state"] == "done"
+    assert step(state, "build")["state"] == "failed" and "no skills folder" in step(state, "build")["detail"]
+
+
+def test_no_build_without_search_settings(client):
+    def down(acc):
+        raise search_params.PaperModelError("down")
+    client.runner.fetch = down
+    state = upload(client)
+    assert step(state, "build")["state"] == "pending" and client.builds == [] and state["workflow"] is None
+
+
+def test_edited_spec_is_saved_and_rebuilt(client):
+    state = upload(client)
+    edited = yaml.safe_load(client.get(f"/api/papers/{state['id']}/spec").text)
+    edited["analyses"] = [{"id": "differential", "type": "differential_abundance", "needs": ["processing"]}]
+    text = yaml.safe_dump(edited, sort_keys=False)
+
+    r = client.post(f"/api/papers/{state['id']}/workflow", json={"spec": text})
+    assert r.status_code == 200
+    after = finished(client, state["id"])
+    assert len(client.builds) == 2 and client.builds[1]["analyses"][0]["id"] == "differential"
+    assert after["build"]["no_analyses"] is False
+    assert after["spec"]["missing"] == state["spec"]["missing"] - 1
+    assert after["spec"]["version"] == state["spec"]["version"] + 1
+    assert Path(after["spec"]["path"]).read_text(encoding="utf-8") == text
+    assert client.get(f"/api/papers/{state['id']}/spec").text == text
+
+
+def test_rebuild_without_a_body_uses_the_saved_spec(client):
+    state = upload(client)
+    assert client.post(f"/api/papers/{state['id']}/workflow", json={}).status_code == 200
+    after = finished(client, state["id"])
+    assert len(client.builds) == 2 and after["spec"]["version"] == state["spec"]["version"]
+
+
+def test_spec_that_is_not_yaml_is_refused_and_nothing_changes(client):
+    state = upload(client)
+    for bad in ("paper: [unclosed", "just a sentence"):
+        r = client.post(f"/api/papers/{state['id']}/workflow", json={"spec": bad})
+        assert r.status_code == 400 and "spec" in r.json()["detail"].lower()
+    assert len(client.builds) == 1
+    assert client.get(f"/api/papers/{state['id']}").json()["spec"] == state["spec"]
+
+
+def test_rebuild_is_refused_while_a_build_is_running(client):
+    import threading
+    go = threading.Event()
+
+    def slow(paper_spec, on_change):
+        go.wait(5)
+        return {"ok": True, "workflow": WORKFLOW, "summary": "", "problems": [], "calls": 1, "rejected": 0}
+    client.runner.build = slow
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    for _ in range(200):
+        if step(client.get(f"/api/papers/{job['id']}").json(), "build")["state"] == "running":
+            break
+        time.sleep(0.01)
+    assert client.post(f"/api/papers/{job['id']}/workflow", json={}).status_code == 409
+    go.set()
+    assert finished(client, job["id"])["status"] == "done"
+
+
+def test_a_new_accession_clears_the_old_workflow(client):
+    state = upload(client)
+    client.runner.build = lambda paper_spec, on_change: (_ for _ in ()).throw(RuntimeError("stop"))
+    client.post(f"/api/papers/{state['id']}/accession", json={"accession": "PXD000001"})
+    after = finished(client, state["id"])
+    assert after["dataset"]["accession"] == "PXD000001" and after["workflow"] is None

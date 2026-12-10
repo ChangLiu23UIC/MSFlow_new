@@ -85,6 +85,37 @@
   .md { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 18px 22px; background: var(--sheet); border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; font: 15px/1.55 var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; }
 
   .md.yaml { font: 13px/1.5 Consolas, "Cascadia Mono", monospace; }
+  textarea.md { resize: none; width: 100%; color: var(--ink); white-space: pre; overflow-wrap: normal; tab-size: 2; }
+  textarea.md:focus-visible { outline-offset: -2px; }
+  .head-right { display: flex; align-items: center; gap: 12px; }
+  .small-btn:disabled { background: #B4C2C7; }
+  .spec-error { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--red); background: var(--red-soft); font-size: 13px; }
+
+  .flow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .canvas-wrap { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 16px; }
+  .canvas { position: relative; margin: 0 auto; }
+  .canvas svg { position: absolute; inset: 0; overflow: visible; }
+  .edge { fill: none; stroke: #7E939A; stroke-width: 1.5; }
+  .node { position: absolute; width: 164px; height: 76px; padding: 8px 10px 8px 14px; text-align: left; background: var(--sheet); border: 1px solid #9FB0B6; border-radius: 6px; overflow: hidden; animation: appear .35s ease-out both; transition: left .3s ease, top .3s ease; }
+  .node::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--petrol); }
+  .node b, .node small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node b { font-weight: 600; font-size: 13.5px; line-height: 1.3; }
+  .node small { font-size: 12px; color: var(--muted); }
+  .node em { display: block; margin-top: 3px; font-style: normal; font-size: 11.5px; color: var(--muted); }
+  .node.skip em { color: var(--amber); }
+  .node.skip { border-style: dashed; background: transparent; } .node.skip::before { background: #B4C2C7; }
+  .node[aria-pressed="true"] { border-color: var(--petrol); box-shadow: 0 0 0 2px var(--petrol-soft); }
+  @keyframes appear { from { opacity: 0; transform: translateY(-6px); } }
+  .detail { max-height: 42%; overflow: auto; padding: 14px 18px; background: var(--sheet); border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; }
+  .detail h3 { font-size: 14px; font-weight: 600; }
+  .detail .what { color: var(--muted); margin: 2px 0 10px; }
+  .detail .rows { grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); }
+  .detail .rows span { overflow-wrap: anywhere; }
+  .detail .v { font: 13px/1.45 Consolas, "Cascadia Mono", monospace; }
+  .notice { max-height: 112px; overflow: auto; }
+  .notice.bad { border-color: var(--red); color: var(--ink); }
+  .notice.good { color: var(--ink); }
+  .notice ul { margin: 6px 0 0; padding-left: 18px; }
   .tabs { display: flex; gap: 4px; }
   .tabs button { white-space: nowrap; border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 4px 12px; color: var(--muted); }
   .tabs button[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 600; border-color: #9FB0B6; }
@@ -125,31 +156,38 @@
   <section class="pane centre">
     <div class="drop" id="drop">
       <h1>Drop a paper to reproduce it</h1>
-      <p>MSFlow reads the PDF, finds its dataset on PRIDE, and gets the search settings the authors used.</p>
+      <p>MSFlow reads the PDF, finds its dataset on PRIDE, gets the search settings the authors used, and draws the workflow.</p>
       <button class="primary" id="choose">Choose a PDF</button>
       <input type="file" id="file" accept="application/pdf,.pdf" hidden>
       <p class="or"><button class="plain" id="sample">or use the sample paper</button></p>
       <p class="error" id="dropError" hidden></p>
     </div>
     <div class="reading" id="reading" hidden>
-      <p class="notice">The workflow will be drawn here. Working out the analyses and drawing the workflow are not built yet, so for now this shows the spec written so far and what MinerU read.</p>
+      <div class="notice" id="notice" aria-live="polite">The workflow is drawn here once the search settings arrive.</div>
       <div class="md-head">
         <div class="tabs" role="tablist">
+          <button role="tab" id="tabFlow" aria-selected="false">Workflow</button>
           <button role="tab" id="tabSpec" aria-selected="false">Spec (YAML)</button>
           <button role="tab" id="tabMd" aria-selected="true">Paper as markdown</button>
         </div>
-        <span><span class="spec-note" id="specNote"></span> <a id="mdLink" target="_blank" hidden>Open in a new tab</a></span>
+        <span class="head-right"><span class="spec-note" id="specNote"></span> <a id="mdLink" target="_blank" hidden>Open in a new tab</a>
+          <button class="small-btn" id="rebuild" disabled>Rebuild workflow</button></span>
+      </div>
+      <p class="spec-error" id="specError" hidden></p>
+      <div class="flow" id="flow" hidden>
+        <div class="canvas-wrap"><div class="canvas" id="canvas"><svg id="edges" aria-hidden="true"></svg></div></div>
+        <div class="detail" id="detail" hidden></div>
       </div>
       <pre class="md" id="md" tabindex="0">Reading the PDF…</pre>
-      <pre class="md yaml" id="spec" tabindex="0" hidden>The spec is written once the steps finish.</pre>
+      <textarea class="md yaml" id="spec" spellcheck="false" aria-label="Paper spec (YAML)" hidden disabled>The spec is written once the search settings arrive.</textarea>
     </div>
   </section>
 
   <aside class="pane chat">
     <div class="chat-head"><h2 class="pane-title">Chat</h2></div>
-    <div class="log"><p class="hint">You can send a message once the workflow is drawn. Drawing the workflow is not built yet.</p></div>
+    <div class="log"><p class="hint">Chat is not built yet. To change the workflow for now, edit the spec and rebuild.</p></div>
     <form class="send" onsubmit="return false">
-      <input placeholder="Waiting for the workflow" disabled aria-label="Message">
+      <input placeholder="Not built yet" disabled aria-label="Message">
       <button disabled>Send</button>
     </form>
   </aside>
@@ -158,16 +196,118 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const LATER = [['Work out the analyses', 'Not built yet'], ['Draw the workflow', 'Not built yet']];
+const LATER = ['Work out the analyses', 'Not built yet. Add them to the spec by hand for now.'];
 const WEAK = new Set(['default', 'fixed']);
-let job = null, timer = null, mdLoaded = false, specFor = '';
+const TABS = { flow: 'tabFlow', spec: 'tabSpec', md: 'tabMd' };
+let job = null, timer = null, mdLoaded = false, tab = 'md';
+let specVersion = 0, specText = null;        // the spec as last loaded from or sent to the server
+let els = {}, drawn = '', picked = null, buildWas = '';
 
-function show(tab) {
-  const spec = tab === 'spec';
-  $('spec').hidden = !spec; $('md').hidden = spec;
-  $('tabSpec').setAttribute('aria-selected', spec); $('tabMd').setAttribute('aria-selected', !spec);
-  $('specNote').hidden = !spec;
-  if (job) { $('mdLink').href = `/api/papers/${job.id}/${spec ? 'spec' : 'markdown'}`; }
+function show(name) {
+  tab = name;
+  for (const [key, id] of Object.entries(TABS)) { $(key).hidden = key !== name; $(id).setAttribute('aria-selected', key === name); }
+  $('specNote').hidden = name !== 'spec';
+  $('mdLink').hidden = name === 'flow' || !(name === 'spec' ? specText !== null : mdLoaded);
+  if (job) $('mdLink').href = `/api/papers/${job.id}/${name === 'spec' ? 'spec' : 'markdown'}`;
+}
+
+// --- the workflow graph: one row per depth, wide rows wrap, edges run downwards ---
+const NW = 164, NH = 76, GAPX = 22, GAPY = 40, PAD = 24, PER_ROW = 4;
+
+function layout(wf) {
+  const ids = new Set(wf.nodes.map(n => n.id)), parents = {}, depth = {};
+  wf.nodes.forEach(n => parents[n.id] = []);
+  wf.edges.forEach(e => { if (ids.has(e.source) && ids.has(e.target)) parents[e.target].push(e.source); });
+  const depthOf = (id, seen = new Set()) => {
+    if (depth[id] === undefined) {
+      if (seen.has(id)) return 0;                       // a cycle cannot happen, but never hang on one
+      seen.add(id);
+      depth[id] = parents[id].length ? 1 + Math.max(...parents[id].map(p => depthOf(p, seen))) : 0;
+    }
+    return depth[id];
+  };
+  const levels = [];
+  wf.nodes.forEach(n => (levels[depthOf(n.id)] ??= []).push(n.id));
+  const col = {}, rows = [];
+  for (const level of levels.filter(Boolean)) {
+    const mean = id => parents[id].length ? parents[id].reduce((a, p) => a + col[p], 0) / parents[id].length : Infinity;
+    const order = level.map((id, i) => [id, mean(id), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
+    for (let i = 0; i < order.length; i += PER_ROW) rows.push(order.slice(i, i + PER_ROW));
+    order.forEach((id, i) => col[id] = i % PER_ROW);
+  }
+  const widest = Math.max(1, ...rows.map(r => r.length)), step = NW + GAPX, pos = {};
+  rows.forEach((row, r) => row.forEach((id, i) => {
+    col[id] = i + (widest - row.length) / 2;            // centre short rows under wide ones
+    pos[id] = { x: PAD + col[id] * step, y: PAD + r * (NH + GAPY) };
+  }));
+  return { pos, width: PAD * 2 + widest * step - GAPX, height: PAD * 2 + Math.max(1, rows.length) * (NH + GAPY) - GAPY };
+}
+
+function drawFlow(wf) {
+  wf = wf || { nodes: [], edges: [] };
+  const key = JSON.stringify(wf);
+  if (key === drawn) return;
+  drawn = key;
+  const { pos, width, height } = layout(wf), canvas = $('canvas'), keep = new Set(wf.nodes.map(n => n.id));
+  canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
+  for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }
+  for (const n of wf.nodes) {
+    let d = els[n.id];
+    if (!d) {
+      d = els[n.id] = document.createElement('button');
+      d.type = 'button'; d.onclick = () => pick(n.id);
+      canvas.appendChild(d);
+    }
+    d.className = 'node' + (n.runnable === false ? ' skip' : '');
+    d.setAttribute('aria-pressed', n.id === picked);
+    d.title = n.runnable === false ? (n.why_not_runnable || 'This skill cannot be run yet') : '';
+    d.innerHTML = `<b>${esc(n.title)}</b><small>${esc(n.skill)}</small><em>${n.runnable === false ? 'Not runnable yet' : count(Object.keys(n.parameters || {}).length, 'parameter')}</em>`;
+    d.style.left = pos[n.id].x + 'px'; d.style.top = pos[n.id].y + 'px';
+  }
+  const svg = $('edges');
+  svg.setAttribute('width', width); svg.setAttribute('height', height);
+  svg.innerHTML = '<defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7E939A"/></marker></defs>' +
+    wf.edges.filter(e => pos[e.source] && pos[e.target]).map(e => {
+      const a = pos[e.source], b = pos[e.target];
+      const x1 = a.x + NW / 2, y1 = a.y + NH, x2 = b.x + NW / 2, y2 = b.y - 2, m = (y1 + y2) / 2;
+      return `<path class="edge" marker-end="url(#tip)" d="M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}">${e.label ? `<title>${esc(e.label)}</title>` : ''}</path>`;
+    }).join('');
+  if (picked && !keep.has(picked)) picked = null;
+  detail(wf);
+}
+
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function pick(id) {
+  picked = picked === id ? null : id;
+  for (const [k, d] of Object.entries(els)) d.setAttribute('aria-pressed', k === picked);
+  detail(job && job.workflow);
+}
+
+function detail(wf) {
+  const n = wf && wf.nodes.find(x => x.id === picked), box = $('detail');
+  box.hidden = !n;
+  if (!n) return;
+  const params = Object.entries(n.parameters || {});
+  const feeds = wf.edges.filter(e => e.target === n.id).map(e => e.source + (e.label ? ` (${e.label})` : ''));
+  box.innerHTML = `<h3>${esc(n.title)}</h3><p class="what">${esc(n.description || 'No description.')}</p><div class="rows">
+    <span class="k">Skill</span><span>${esc(n.skill)}${n.runnable === false ? ` <span class="src weak">not runnable yet</span>` : ''}</span>
+    ${n.runnable === false && n.why_not_runnable ? `<span class="note">${esc(n.why_not_runnable)}</span>` : ''}
+    ${n.covers ? `<span class="k">Reproduces</span><span>${esc(n.covers)}</span>` : ''}
+    ${feeds.length ? `<span class="k">Reads from</span><span>${esc(feeds.join(', '))}</span>` : ''}
+    ${params.map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join('')}
+    </div><p class="legend">${params.length ? 'The model filled in these parameters. They are not reliable yet, so check them against the spec.' : 'The model gave this step no parameters.'}</p>`;
+}
+
+function notice(state) {
+  const b = state.build, step = state.steps.find(s => s.key === 'build'), el = $('notice');
+  const gap = b && b.no_analyses ? ' The spec lists no analyses, so the graph stops where the paper\'s own analyses would begin. Add them under <code>analyses</code> in the Spec tab, then rebuild.' : '';
+  let cls = '', html = 'The workflow is drawn here once the search settings arrive.';
+  if (step.state === 'running') html = `Building the workflow: ${esc(step.detail)}. This takes a minute or two.`;
+  else if (b && b.ok) { cls = ' good'; html = `<strong>${esc(step.detail)}.</strong> ${esc(b.summary)}${gap} Click a step to see its parameters.`; }
+  else if (b) { cls = ' bad'; html = `<strong>The workflow is not finished.</strong> What is drawn is as far as the model got (${b.calls} tool calls, ${b.rejected} rejected).${gap}<ul>${b.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; }
+  else if (state.status === 'failed') html = 'The workflow was not built because an earlier step failed. Fix that step, or edit the spec and press Rebuild workflow.';
+  el.className = 'notice' + cls; el.innerHTML = html;
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -175,11 +315,11 @@ const chips = list => (list || []).map(s => `<span class="src${WEAK.has(s) ? ' w
 
 function render(state) {
   job = state;
-  $('steps').innerHTML =
-    state.steps.map(s => `<li class="${s.state}">${esc(s.label)}${s.detail ? `<small>${esc(s.detail)}</small>` : ''}</li>`).join('') +
-    LATER.map(([label, detail]) => `<li class="later">${esc(label)}<small>${detail}</small></li>`).join('');
+  const items = state.steps.map(s => `<li class="${s.state}">${esc(s.label)}${s.detail ? `<small>${esc(s.detail)}</small>` : ''}</li>`);
+  items.splice(state.steps.findIndex(s => s.key === 'build'), 0, `<li class="later">${LATER[0]}<small>${LATER[1]}</small></li>`);
+  $('steps').innerHTML = items.join('');
 
-  const stuck = state.status === 'failed' && state.steps.some(s => s.state === 'failed' && s.key !== 'read');
+  const stuck = state.status === 'failed' && state.steps.some(s => s.state === 'failed' && (s.key === 'dataset' || s.key === 'search'));
   $('fix').hidden = !stuck;
   if (stuck && !$('fixInput').value && state.dataset) $('fixInput').value = state.dataset.accession;
   $('fixBtn').textContent = state.dataset ? 'Try again' : 'Use this dataset';
@@ -209,17 +349,26 @@ function render(state) {
   if (state.paper && !mdLoaded) {
     mdLoaded = true;
     const url = `/api/papers/${state.id}/markdown`;
-    fetch(url).then(r => r.text()).then(t => { $('md').textContent = t; $('mdLink').href = url; $('mdLink').hidden = false; });
+    fetch(url).then(r => r.text()).then(t => { $('md').textContent = t; show(tab); });
   }
-  // The spec is rewritten whenever a step finishes or is retried; reload it when it changes.
-  const stamp = state.spec ? `${state.status}/${state.spec.missing}/${state.spec.conflicts}` : '';
-  if (state.spec && state.status !== 'running' && stamp !== specFor) {
-    specFor = stamp;
+  // The server rewrites the spec when a step finishes or is retried; reload it when its version changes.
+  if (state.spec) {
     $('specNote').textContent = `${state.spec.missing} fields missing, ${state.spec.conflicts} conflicts`;
     $('specNote').title = `Saved to ${state.spec.path}`;
-    fetch(`/api/papers/${state.id}/spec`).then(r => r.text()).then(t => { $('spec').textContent = t; show('spec'); });
+    if (state.spec.version !== specVersion) {
+      specVersion = state.spec.version;
+      fetch(`/api/papers/${state.id}/spec`).then(r => r.text()).then(t => { $('spec').value = specText = t; $('spec').disabled = false; show(tab); render(job); });
+    }
   }
   if (state.steps[0].state === 'failed') $('md').textContent = 'The PDF could not be read.';
+
+  const building = state.steps.find(s => s.key === 'build').state;
+  if (building === 'running' && buildWas !== 'running') show('flow');   // a build just started: watch it
+  buildWas = building;
+  drawFlow(state.workflow);
+  notice(state);
+  $('rebuild').disabled = state.status === 'running' || specText === null;
+  $('rebuild').title = state.status === 'running' ? 'Still working on this paper' : specText === null ? 'There is no spec yet' : 'Saves the spec as edited and builds the workflow again';
 }
 
 async function poll() {
@@ -245,7 +394,24 @@ async function begin(request) {
 
 const upload = file => begin(() => { const f = new FormData(); f.append('file', file); return fetch('/api/papers', { method: 'POST', body: f }); });
 
+$('tabFlow').onclick = () => show('flow');
 $('tabSpec').onclick = () => show('spec');
+$('rebuild').onclick = async () => {
+  $('specError').hidden = true;
+  const text = $('spec').value;
+  let r, body = {};
+  try {
+    r = await fetch(`/api/papers/${job.id}/workflow`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(text === specText ? {} : { spec: text }) });
+    body = await r.json();
+  } catch { r = null; }
+  if (!r || !r.ok) {
+    $('specError').textContent = (r && body.detail) || 'The MSFlow server is not answering.'; $('specError').hidden = false;
+    if (r && r.status === 400) show('spec');
+    return;
+  }
+  specText = text; specVersion = body.spec.version;
+  render(body); clearTimeout(timer); timer = setTimeout(poll, 600);
+};
 $('tabMd').onclick = () => show('md');
 $('choose').onclick = () => $('file').click();
 $('file').onchange = e => e.target.files[0] && upload(e.target.files[0]);
