@@ -211,7 +211,7 @@ function show(name) {
 }
 
 // --- the workflow graph: one row per depth, wide rows wrap, edges run downwards ---
-const NW = 164, NH = 76, GAPX = 22, GAPY = 40, PAD = 24, PER_ROW = 4;
+const NW = 164, NH = 76, GAPX = 34, GAPY = 40, PAD = 24, PER_ROW = 4;
 
 function layout(wf) {
   const ids = new Set(wf.nodes.map(n => n.id)), parents = {}, depth = {};
@@ -237,9 +237,13 @@ function layout(wf) {
   const widest = Math.max(1, ...rows.map(r => r.length)), step = NW + GAPX, pos = {};
   rows.forEach((row, r) => row.forEach((id, i) => {
     col[id] = i + (widest - row.length) / 2;            // centre short rows under wide ones
-    pos[id] = { x: PAD + col[id] * step, y: PAD + r * (NH + GAPY) };
+    pos[id] = { x: PAD + col[id] * step, y: PAD + r * (NH + GAPY), row: r };
   }));
-  return { pos, width: PAD * 2 + widest * step - GAPX, height: PAD * 2 + Math.max(1, rows.length) * (NH + GAPY) - GAPY };
+  const lanes = rows.map(row => {                       // the clear x positions beside and between a row's steps
+    const xs = row.map(id => pos[id].x);
+    return [xs[0] - GAPX / 2, ...xs.map(x => x + NW + GAPX / 2)];
+  });
+  return { pos, lanes, width: PAD * 2 + widest * step - GAPX, height: PAD * 2 + Math.max(1, rows.length) * (NH + GAPY) - GAPY };
 }
 
 function drawFlow(wf) {
@@ -247,7 +251,7 @@ function drawFlow(wf) {
   const key = JSON.stringify(wf);
   if (key === drawn) return;
   drawn = key;
-  const { pos, width, height } = layout(wf), canvas = $('canvas'), keep = new Set(wf.nodes.map(n => n.id));
+  const { pos, lanes, width, height } = layout(wf), canvas = $('canvas'), keep = new Set(wf.nodes.map(n => n.id));
   canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
   for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }
   for (const n of wf.nodes) {
@@ -263,13 +267,24 @@ function drawFlow(wf) {
     d.innerHTML = `<b>${esc(n.title)}</b><small>${esc(n.skill)}</small><em>${n.runnable === false ? 'Not runnable yet' : count(Object.keys(n.parameters || {}).length, 'parameter')}</em>`;
     d.style.left = pos[n.id].x + 'px'; d.style.top = pos[n.id].y + 'px';
   }
-  const svg = $('edges');
+  const svg = $('edges'), used = {};
   svg.setAttribute('width', width); svg.setAttribute('height', height);
   svg.innerHTML = '<defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7E939A"/></marker></defs>' +
     wf.edges.filter(e => pos[e.source] && pos[e.target]).map(e => {
       const a = pos[e.source], b = pos[e.target];
-      const x1 = a.x + NW / 2, y1 = a.y + NH, x2 = b.x + NW / 2, y2 = b.y - 2, m = (y1 + y2) / 2;
-      return `<path class="edge" marker-end="url(#tip)" d="M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}">${e.label ? `<title>${esc(e.label)}</title>` : ''}</path>`;
+      const x2 = b.x + NW / 2, y2 = b.y - 2;
+      let x = a.x + NW / 2, y = a.y + NH, d = `M${x} ${y}`;
+      const curve = (tx, ty) => { const m = (y + ty) / 2; d += `C${x} ${m} ${tx} ${m} ${tx} ${ty}`; x = tx; y = ty; };
+      for (let r = a.row + 1; r < b.row; r++) {             // a link that skips a row goes round its steps, never behind them
+        const want = x + (x2 - x) / (b.row - r + 1);
+        const lane = lanes[r].reduce((best, l) => Math.abs(l - want) < Math.abs(best - want) ? l : best);
+        const n = used[r + ':' + lane] = (used[r + ':' + lane] || 0) + 1;
+        const lx = lane + [0, -7, 7, -14, 14][(n - 1) % 5], top = PAD + r * (NH + GAPY);
+        curve(lx, top - 6);
+        d += `V${top + NH + 6}`; y = top + NH + 6;
+      }
+      curve(x2, y2);
+      return `<path class="edge" marker-end="url(#tip)" d="${d}">${e.label ? `<title>${esc(e.label)}</title>` : ''}</path>`;
     }).join('');
   if (picked && !keep.has(picked)) picked = null;
   detail(wf);
