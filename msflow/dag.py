@@ -46,7 +46,8 @@ Work only through the tools, one call at a time, in this order:
    files (when the spec gives a PXD accession), get the sequence database, prepare it,
    convert the raw files, search them, process the result table, then one node per
    entry in the spec's `analyses`. The search also quantifies: set its `quantification`
-   to what the spec says was used (label-free, or the TMT / iTRAQ label).
+   to what the spec says was used (label-free, or the TMT / iTRAQ label), and its
+   `search_type` to the spec's search mode (dda or dia).
 3. add_edge for every pair of nodes where one reads what the other writes. An entry's
    `needs` in the spec tells you which earlier step it reads. A step that reads two
    kinds of file needs an edge for each: the database search reads the spectra AND the

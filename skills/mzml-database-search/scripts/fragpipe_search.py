@@ -197,7 +197,8 @@ def spectra_in(path):
     path = Path(path)
     if path.is_file():
         return [path] if path.suffix.lower() in SPECTRA else []
-    found = sorted(p for p in path.rglob("*") if p.suffix.lower() in SPECTRA and "_fragpipe" not in p.parts)
+    found = sorted(p for p in path.rglob("*") if p.suffix.lower() in SPECTRA and "_fragpipe" not in p.parts
+                   and not p.stem.endswith(("_uncalibrated", "_calibrated")))    # MSFragger's own copies from an earlier run
     mzml = [p for p in found if p.suffix.lower() == ".mzml"]
     return mzml or found          # converted files win over the raw ones beside them
 
@@ -248,7 +249,7 @@ def samples(files, kind):
     for f in files:
         if f.stem.lower() in table:
             out.append(table[f.stem.lower()])
-        elif kind == "lfq":       # each file is a sample of its own unless samples.tsv says otherwise
+        elif kind in ("lfq", "dia"):   # each file is a sample of its own unless samples.tsv says otherwise
             out.append((re.sub(r"[^A-Za-z0-9_]+", "_", f.stem), ""))
         elif kind == "none":
             out.append(("", ""))
@@ -301,6 +302,7 @@ def gather(work, out, kind, notes):
     matrix = out / "protein_matrix.csv"
     tmt = next(iter(sorted(work.rglob("abundance_protein_MD.tsv"))), None) or next(iter(sorted(work.rglob("abundance_protein_*.tsv"))), None)
     combined = work / "combined_protein.tsv"
+    diann = next(iter(sorted(work.rglob("*pg_matrix.tsv"))), None)
     single = next(iter(sorted(work.rglob("protein.tsv"))), None)
     if tmt:
         head, rows = table(tmt)
@@ -315,6 +317,17 @@ def gather(work, out, kind, notes):
                 writer.writerow([row[i] for i in first] + ["" if row[i] == "NA" else row[i] for i in keep])
         notes.append(f"protein_matrix.csv holds TMT-Integrator's protein abundances ({tmt.name}): "
                      "log2 values, already normalized. Do not log-transform them again.")
+    elif diann:
+        head, rows = table(diann)
+        first = [head.index(h) for h in ("Protein.Group", "Genes") if h in head]
+        keep = [i for i, h in enumerate(head) if re.search(r"\.(mzml|raw|d|dia)$", h, re.I)]
+        with open(matrix, "w", encoding="utf-8", newline="") as dst:
+            writer = csv.writer(dst)
+            writer.writerow(["Protein", "Gene"][:len(first)] + [re.sub(r"_(un)?calibrated$", "", re.split(r"[\\/]", head[i])[-1].rsplit(".", 1)[0]) for i in keep])
+            for row in rows:
+                writer.writerow([row[i] for i in first] + [row[i] for i in keep])
+        counts["protein"] = len(rows)
+        notes.append(f"protein_matrix.csv holds DIA-NN's protein quantities ({diann.name}): raw scale, empty where not measured.")
     elif combined.is_file():
         head, rows = table(combined)
         ending = " MaxLFQ Intensity" if any(h.endswith(" MaxLFQ Intensity") for h in head) else " Intensity"
@@ -439,7 +452,7 @@ def main():
     workflow_file = out / "_fragpipe" / "msflow.workflow"
     workflow_file.write_text("\n".join(f"{k}={v}" for k, v in settings.items()) + "\n", encoding="utf-8", newline="\n")
     named, from_table = samples(files, kind)
-    if kind == "lfq" and not from_table and len(files) > 1:
+    if kind in ("lfq", "dia") and not from_table and len(files) > 1:
         notes.append("Each spectrum file was treated as one sample. If several files are fractions of one sample, "
                      "say so in samples.tsv beside the spectra (file, experiment, replicate).")
     data_type = "DIA" if kind == "dia" else "DDA"
@@ -474,7 +487,7 @@ def main():
         (out / "search_summary.txt").write_text("Dry run only.\n", encoding="utf-8")
         return
     counts = gather(results, out, kind, notes)
-    if not counts.get("psm") and kind != "dia":
+    if not counts.get("psm"):
         fail(f"FragPipe ended with code {done.returncode} and wrote no PSM table. Its messages are above.")
     if done.returncode != 0:
         notes.append(f"FragPipe ended with code {done.returncode} after the identification tables were written: "
