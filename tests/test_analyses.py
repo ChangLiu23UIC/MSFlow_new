@@ -135,3 +135,19 @@ def test_read_asks_once_and_reports_an_answer_it_cannot_use():
 def test_the_graph_model_is_not_shown_the_evidence_quotes():
     shown = dag.spec_for_model({"analyses": [{"id": "volcano", "type": "volcano_plot", "evidence": "a long quote"}]})
     assert "volcano_plot" in shown and "a long quote" not in shown
+
+
+def test_conditions_and_comparisons_need_an_analysis_that_uses_them():
+    design = {"conditions": {"wt": "wild type", "mut": "mutant"},
+              "comparisons": [{"id": "mut_vs_wt", "numerator": "mut", "denominator": "wt"}]}
+    found = {**design, "analyses": None, "dropped": []}
+    analyses.drop_unused_design(found)                 # identification only: the groups are from other experiments
+    assert found["conditions"] is None and found["comparisons"] is None and len(found["dropped"]) == 2
+
+    found = {**design, "analyses": [{"id": "heatmap", "type": "heatmap"}], "dropped": []}
+    analyses.drop_unused_design(found)                 # groups are shown, but nothing was tested
+    assert found["conditions"] == design["conditions"] and found["comparisons"] is None
+
+    found = {**design, "analyses": [{"id": "differential", "type": "differential_abundance"}], "dropped": []}
+    analyses.drop_unused_design(found)
+    assert found["conditions"] and found["comparisons"] and not found["dropped"]

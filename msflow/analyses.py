@@ -97,8 +97,12 @@ say. Never guess a number.
 
 - processing: how the search output became the table the statistics ran on \
 (software, the quantity used, normalisation, log transform, imputation, filters).
-- conditions: the sample groups that were compared (treatment, control, ...).
-- comparisons: which condition was compared against which.
+- conditions: the sample groups whose PROTEINS were measured by mass spectrometry and \
+compared with each other (treatment, control, ...). Groups that were only compared in \
+other experiments (growth curves, western blots, cell assays, microscopy) are not \
+conditions. Empty when mass spectrometry was used only to identify proteins.
+- comparisons: which condition's protein amounts were compared against which. Empty \
+when the paper ran no such comparison on its mass spectrometry data.
 - analyses: one entry per distinct analysis of the PROTEOMICS data, in the order the \
 paper ran them: the statistical test, then each kind of plot or follow-up analysis \
 (volcano plot, PCA, heatmap, enrichment, ...). One entry per kind, not one per figure \
@@ -425,6 +429,22 @@ def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
             "analyses": analyses or None, "dropped": dropped}
 
 
+def drop_unused_design(found: dict) -> None:
+    """Conditions and comparisons are kept only when an analysis uses them.
+
+    The model reads the whole paper's vocabulary: strains compared in a growth assay come
+    back as "conditions" of a study whose mass spectrometry only identified proteins. A
+    comparison means a differential test was run; conditions mean some analysis was.
+    """
+    analyses = found.get("analyses") or []
+    if found.get("comparisons") and not any(a.get("type") == "differential_abundance" for a in analyses):
+        found["comparisons"] = None
+        found["dropped"].append("comparisons: the paper reports no differential test on its mass spectrometry data")
+    if found.get("conditions") and not analyses:
+        found["conditions"] = None
+        found["dropped"].append("conditions: the paper reports no analysis of its mass spectrometry data that compares groups")
+
+
 def read(markdown: str, ask: Callable = ask_model) -> dict:
     """What the paper did after the search: `clean`'s result plus "figures" (every figure's
     panels, see `read_figures`). AnalysesError if the paper cannot be read at all."""
@@ -445,6 +465,7 @@ def read(markdown: str, ask: Callable = ask_model) -> dict:
     figures_read, failed = read_figures(markdown, ask)
     found = clean(reply, markdown, caption_backstop=not figures_read)
     add_panels(found, figures_read)
+    drop_unused_design(found)
     found["figures"] = figures_read
     found["dropped"] = list(dict.fromkeys(found["dropped"] + failed))
     return found

@@ -113,6 +113,17 @@ _NEEDED = {"a sequence database": {".fasta", ".fa", ".faa"}, "spectra": {".mzml"
 
 _ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
+# The steps that take a dataset to its result table. When the paper's spec lists no
+# analyses (the authors only identified proteins, say), the graph is built from these
+# alone: a model left with the whole list fills the graph out with a differential test
+# and plots the paper never had.
+DATA_SKILLS = {"download-pride-files", "download-fasta", "add-reverse-decoys", "raw-to-mzml", "mzml-database-search",
+               "tmt-reporter-quant", "dia-quantification", "spectral-library-build", "contaminant-filter",
+               "id-count-summary"}
+NO_ANALYSES = ("The spec lists no analyses: the paper reports none of its mass spectrometry data beyond the "
+               "search result. End the workflow at the search (an identification count may follow it). "
+               "Add no statistical test and no plot, whatever conditions the spec names.")
+
 
 def _extensions(patterns: list[str]) -> set[str]:
     return {Path(p).suffix.lower() for p in patterns if Path(p).suffix}
@@ -130,6 +141,7 @@ class Builder:
     edges: list[dict] = field(default_factory=list)
     finished: bool = False
     rejected: int = 0    # tool calls answered with an error
+    data_only: bool = False    # the spec lists no analyses: only DATA_SKILLS may be used
 
     def _node(self, node_id: str) -> dict | None:
         return next((n for n in self.nodes if n["id"] == node_id), None)
@@ -146,6 +158,9 @@ class Builder:
             return f"Error: id '{id}' must be short kebab-case, like db-search."
         if self._node(id):
             return f"Error: a node with id '{id}' already exists. Nodes so far: {[n['id'] for n in self.nodes]}."
+        if self.data_only and skill in self.skills and skill not in DATA_SKILLS:
+            return (f"Error: '{skill}' is an analysis step, and the spec lists no analyses. The workflow ends at "
+                    "the search result. Leave this step out and go on.")
         found = self.skills.get(skill)
         if not found:
             return f"Error: unknown skill '{skill}'. The skills are: {', '.join(self.skills)}."
@@ -292,10 +307,13 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
     only when the model finished and the graph passed every check; otherwise the partial
     graph is returned with what is wrong. `on_change` gets the graph after each accepted call.
     """
-    builder = Builder(skills)
+    data_only = not spec.get("analyses")
+    builder = Builder(skills, data_only=data_only)
+    shown = {name: s for name, s in skills.items() if name in DATA_SKILLS} if data_only else skills
     messages = [
-        {"role": "system", "content": PROMPT.format(skills=describe(skills))},
+        {"role": "system", "content": PROMPT.format(skills=describe(shown))},
         {"role": "user", "content": "The paper spec:\n\n" + spec_for_model(spec)
+                                    + ("\n" + NO_ANALYSES + "\n" if data_only else "")
                                     + "\nBuild the workflow now. Start with set_workflow_metadata."},
     ]
     calls = nudges = stuck = 0

@@ -152,3 +152,31 @@ def test_the_model_is_not_shown_sources_or_claims():
     shown = yaml.safe_load(dag.spec_for_model(spec))
     assert "analyses" in shown and "missing" in shown
     assert not {"sources", "conflicts", "claims"} & set(shown)
+
+
+def test_a_spec_with_no_analyses_gets_no_analysis_steps():
+    seen = {}
+
+    def ask(messages, tools):
+        seen.setdefault("system", messages[0]["content"])
+        seen.setdefault("user", messages[1]["content"])
+        return _script(
+            ("set_workflow_metadata", {"title": "Demo", "description": "d"}),
+            ("add_node", {"id": "deg", "skill": "deg-analysis", "title": "Test", "parameters": {"group1_samples": "c1", "group2_samples": "c2"}}),
+            ("add_node", {"id": "fasta", "skill": "download-fasta", "title": "Get FASTA", "parameters": {"organism": "ecoli"}}),
+        )(messages, tools)
+
+    spec = {"design": {"conditions": {"c1": "wild type", "c2": "mutant"}}, "analyses": None}
+    result = dag.build(spec, _skills(), ask=ask)
+    assert "## deg-analysis" not in seen["system"] and "## mzml-database-search" in seen["system"]
+    assert "lists no analyses" in seen["user"]
+
+    b = dag.Builder(_skills(), data_only=True)
+    assert "is an analysis step" in b.add_node(id="deg", skill="deg-analysis", parameters={"group1_samples": "a", "group2_samples": "b"})
+    assert b.add_node(id="count", skill="id-count-summary", parameters={}).startswith("Added")
+    assert dag.DATA_SKILLS <= set(_skills())           # every name in the list is a real skill
+
+    with_analyses = {"analyses": [{"id": "differential", "type": "differential_abundance"}]}
+    seen.clear()
+    dag.build(with_analyses, _skills(), ask=ask)
+    assert "## deg-analysis" in seen["system"] and "lists no analyses" not in seen["user"]
