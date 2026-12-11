@@ -1,32 +1,47 @@
 ---
 name: mzml-database-search
-description: Search mzML files against protein databases using black box search engine. Use when the user needs to perform database searches on mzML files for peptide/protein identification. This skill handles DIA/DDA search methods, enzyme specificity, PTM modifications, and batch processing of multiple files.
+description: Identify peptides and proteins by searching spectrum files (mzML or Thermo raw) against a protein FASTA database with FragPipe (MSFragger search, MSBooster rescoring, Percolator, ProteinProphet, FDR filtering). Can also quantify in the same step - label-free (IonQuant, MaxLFQ, match between runs) or isobaric labels (TMT, iTRAQ) - and writes a protein-by-sample matrix. Use for the database search step of any DDA or DIA experiment.
 inputs:
   - "*.mzML"
+  - "*.raw"
   - "*.fasta"
   - "*.fa"
+  - "*.fas"
 outputs:
-  - "*_search_results.tsv"
+  - "protein_matrix.csv"
+  - "psm_search_results.tsv"
+  - "peptides.tsv"
+  - "proteins.tsv"
   - "search_summary.txt"
+run:
+  script: fragpipe_search.py
 parameters:
   - name: mzml_input
     type: string
-    description: Input mzML file or directory containing mzML files
+    description: Spectrum file, or folder of spectrum files (mzML or raw)
+    required: true
   - name: fasta_db
     type: string
-    description: FASTA database file (should contain decoys for FDR estimation)
-  - name: output
+    description: Protein FASTA database. Reversed decoys are added for the search if it has none
+    required: true
+  - name: output_dir
     type: string
-    description: Output file (for single file) or directory (for batch search)
+    description: Folder for the result tables
+    required: true
   - name: search_type
     type: enum
     values: ["dda", "dia"]
-    description: DDA (Data Dependent Acquisition) or DIA (Data Independent Acquisition) search
+    description: DDA (data dependent) or DIA (data independent) acquisition
     default: "dda"
+  - name: quantification
+    type: enum
+    values: ["none", "lfq", "tmt6", "tmt10", "tmt11", "tmt16", "tmt18", "itraq4", "itraq8"]
+    description: How the experiment was quantified. none = identification only, lfq = label-free, tmt.. / itraq.. = isobaric label and its number of channels. Sets the label modifications and runs the matching quantification
+    default: "none"
   - name: enzyme
     type: enum
-    values: ["trypsin", "lysc", "glu-c", "arg-c", "asp-n", "chymotrypsin", "none"]
-    description: Digestion enzyme for in silico digestion
+    values: ["trypsin", "lysc", "lysn", "glu-c", "arg-c", "asp-n", "chymotrypsin", "none"]
+    description: Digestion enzyme (none = no enzyme specificity)
     default: "trypsin"
   - name: missed_cleavages
     type: string
@@ -34,208 +49,67 @@ parameters:
     default: "2"
   - name: fixed_mods
     type: string
-    description: Fixed modifications (comma-separated, e.g., "Carbamidomethyl (C)")
+    description: Fixed modifications, comma-separated, each as "Name (site)", e.g. "Carbamidomethyl (C)". Label modifications (TMT, iTRAQ) are set by quantification and need not be listed
     default: "Carbamidomethyl (C)"
   - name: variable_mods
     type: string
-    description: Variable modifications (comma-separated, e.g., "Oxidation (M),Acetyl (Protein N-term)")
+    description: Variable modifications, comma-separated, each as "Name (site)", e.g. "Oxidation (M),Acetyl (Protein N-term),Phospho (STY)"
     default: "Oxidation (M),Acetyl (Protein N-term)"
   - name: precursor_tolerance
     type: string
-    description: Precursor mass tolerance in ppm (DDA) or in Da (DIA)
-    default: "20.0"
+    description: Precursor mass tolerance with its unit, e.g. "20 ppm" or "0.5 Da"
+    default: "20 ppm"
   - name: fragment_tolerance
     type: string
-    description: Fragment mass tolerance in Da
-    default: "0.5"
+    description: Fragment mass tolerance with its unit, e.g. "20 ppm" or "0.02 Da"
+    default: "20 ppm"
   - name: fdr_threshold
     type: string
-    description: False discovery rate threshold for results filtering
+    description: False discovery rate for PSMs, peptides and proteins
     default: "0.01"
 ---
 
-# mzML Database Search
+# Database search (FragPipe)
 
-Search mzML mass spectrometry files against protein FASTA databases for peptide and protein identification. Supports both DDA (Data Dependent Acquisition) and DIA (Data Independent Acquisition) search methods with configurable digestion parameters and PTM modifications.
+Runs FragPipe without its window: MSFragger search, MSBooster rescoring, Percolator,
+ProteinProphet, FDR filtering, and IonQuant or TMT-Integrator when `quantification` asks for it.
+The step's settings are written into a copy of FragPipe's own workflow for that kind of
+experiment, so everything not set here keeps FragPipe's default.
+
+FragPipe's location comes from `tools.yaml` (`programs: fragpipe`).
 
 ## Usage
 
-Run the search with required parameters:
-
 ```bash
-python scripts/search_engine.py --mzml_input sample.mzML --fasta_db database.fasta --output results.tsv
+python scripts/fragpipe_search.py --mzml_input mzml_folder --fasta_db human.fasta --output_dir search \
+  --quantification tmt10 --fixed_mods "Carbamidomethyl (C)" --variable_mods "Oxidation (M)" \
+  --precursor_tolerance "20 ppm" --fragment_tolerance "0.02 Da"
 ```
 
-For batch processing:
+## Output
 
-```bash
-python scripts/search_engine.py --mzml_input /data/mzml_files --fasta_db /data/database.fasta --output /data/search_results
-```
+| File | What it is |
+|------|------------|
+| `protein_matrix.csv` | One row per protein, one column per sample. Label-free: MaxLFQ intensities (raw scale, 0 = not measured). TMT / iTRAQ: TMT-Integrator abundances (log2, normalized). No quantification: one column of intensities |
+| `psm_search_results.tsv` | PSMs that pass the FDR (FragPipe's `psm.tsv`; reporter-ion intensities included for isobaric labels) |
+| `peptides.tsv`, `proteins.tsv` | Peptides and proteins that pass the FDR |
+| `search_summary.txt` | Counts, the settings used, and anything the script decided on its own |
+| `_fragpipe/` | Everything FragPipe wrote, and the workflow and manifest it was given |
 
-## Parameters
+## Which file is which sample
 
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| mzml_input | string | yes | - | mzML file or directory |
-| fasta_db | string | yes | - | FASTA database with decoys |
-| output | string | yes | - | Output file or directory |
-| search_type | enum | no | dda | DDA or DIA search |
-| enzyme | enum | no | trypsin | Digestion enzyme |
-| missed_cleavages | string | no | 2 | Allowed missed cleavages |
-| fixed_mods | string | no | Carbamidomethyl (C) | Fixed modifications |
-| variable_mods | string | no | Oxidation (M),Acetyl (Protein N-term) | Variable modifications |
-| precursor_tolerance | string | no | 20.0 | Precursor tolerance (ppm/Da) |
-| fragment_tolerance | string | no | 0.5 | Fragment tolerance (Da) |
-| fdr_threshold | string | no | 0.01 | FDR threshold |
+The paper rarely says this in a form a program can read, so two optional files beside the
+spectra say it:
 
-## Search Methods
+- `samples.tsv`: `file <tab> experiment <tab> replicate`, one line per spectrum file. Fractions of
+  one sample share an experiment name. Without it, label-free runs treat each file as a sample
+  and labelled runs treat all files as one plex.
+- a file ending `annotation.txt`: `channel sample`, one line per channel (`126 control_1`).
+  Without it the channels are named `channel_126`, `channel_127N`, ...
 
-### DDA (Data Dependent Acquisition)
-- **Purpose**: Identify peptides from MS/MS spectra
-- **Typical Engines**: Comet, MS-GF+, X!Tandem
-- **Parameters**: Precursor tolerance in ppm, MS/MS matching
+## Modifications
 
-### DIA (Data Independent Acquisition)
-- **Purpose**: Quantify peptides from multiplexed spectra
-- **Typical Engines**: DIA-NN, Spectronaut, Skyline
-- **Parameters**: Library generation, chromatogram extraction
-
-## Enzyme Specificity
-
-### Common Enzymes
-- **Trypsin**: Cuts after K or R (except before P)
-- **Lys-C**: Cuts after K
-- **Glu-C**: Cuts after E or D (pH dependent)
-- **Arg-C**: Cuts after R
-- **Chymotrypsin**: Cuts after F, Y, W, L
-
-### Special Cases
-- **Semi-tryptic**: Allow non-enzymatic cleavage at one end
-- **Non-specific**: No enzyme specificity
-- **Custom**: User-defined cleavage rules
-
-## PTM Modifications
-
-### Common Fixed Modifications
-- `Carbamidomethyl (C)`: Cysteine alkylation (iodoacetamide)
-- `TMT (K)`: TMT labeling on lysine
-- `iTRAQ (K)`: iTRAQ labeling on lysine
-
-### Common Variable Modifications
-- `Oxidation (M)`: Methionine oxidation
-- `Acetyl (Protein N-term)`: N-terminal acetylation
-- `Phospho (STY)`: Phosphorylation on S, T, Y
-- `Deamidation (NQ)`: Asparagine/glutamine deamidation
-
-## Output Format
-
-### Single File Search
-- **Output**: `<output>.tsv` file with search results
-- **Columns**: Peptide sequence, protein accession, score, q-value, modifications, etc.
-
-### Batch Search
-- **Output Directory**: Contains individual result files for each mzML
-- **File naming**: `<mzml_basename>_search_results.tsv`
-- **Summary file**: `search_summary.txt` with processing statistics
-
-## Examples
-
-### Example 1: Basic DDA Search
-```bash
-python scripts/search_engine.py \
-  --mzml_input experiment.mzML \
-  --fasta_db human_with_decoys.fasta \
-  --output dda_results.tsv \
-  --search_type dda \
-  --enzyme trypsin \
-  --missed_cleavages 2 \
-  --fixed_mods "Carbamidomethyl (C)" \
-  --variable_mods "Oxidation (M),Acetyl (Protein N-term)"
-```
-
-### Example 2: DIA Search with Custom Parameters
-```bash
-python scripts/search_engine.py \
-  --mzml_input /data/dia_files \
-  --fasta_db yeast_decoy.fasta \
-  --output /results/dia_search \
-  --search_type dia \
-  --enzyme lysc \
-  --missed_cleavages 1 \
-  --precursor_tolerance 25.0 \
-  --fdr_threshold 0.05
-```
-
-### Example 3: Batch DDA Search
-```bash
-python scripts/search_engine.py \
-  --mzml_input /data/mzml_batch \
-  --fasta_db /databases/human_rev_decoys.fasta \
-  --output /results/batch_output \
-  --search_type dda \
-  --fixed_mods "Carbamidomethyl (C),TMT (K)" \
-  --variable_mods "Oxidation (M),Phospho (STY)"
-```
-
-## Database Requirements
-
-### Decoy Strategy
-- FASTA database must contain decoy sequences for FDR estimation
-- Common prefixes: `DECOY_`, `REV_`, `rev_`
-- Target:Decoy ratio should be 1:1
-
-### Database Content
-- Standard protein sequences (UniProt, RefSeq, etc.)
-- Contaminants and common proteins if desired
-- Reverse decoys appended to target sequences
-
-## Performance Considerations
-
-### Memory Usage
-- DIA searches typically require more memory than DDA
-- Large databases increase memory requirements
-- Batch processing may benefit from parallelization
-
-### Processing Time
-- DIA searches are generally slower than DDA
-- Number of modifications affects search space
-- Precursor/fragment tolerance settings impact speed
-
-### Disk Space
-- Output files can be large for DIA with many precursors
-- Intermediate files may be generated during processing
-- Consider compression for long-term storage
-
-## Error Handling
-
-### Common Issues
-1. **Missing Decoys**: Warn if FASTA doesn't contain decoy sequences
-2. **Invalid mzML**: Validate mzML file format before processing
-3. **Parameter Conflicts**: Check for incompatible parameter combinations
-4. **Memory Errors**: Suggest reducing search space or using smaller batches
-
-### Validation Steps
-1. Verify mzML files are valid and readable
-2. Check FASTA format and decoy presence
-3. Validate modification syntax
-4. Ensure output directory is writable
-
-## Integration with Workflow
-
-### Upstream Steps
-1. **RAW to mzML conversion** (using `raw-to-mzml` skill)
-2. **Database preparation** (using `add-reverse-decoys` skill)
-3. **Parameter optimization** (test with small dataset)
-
-### Downstream Analysis
-1. **FDR filtering**: Apply threshold to results
-2. **Protein inference**: Group peptides to proteins
-3. **Quantification**: Extract intensities for quantitative analysis
-4. **Statistical analysis**: Differential expression, etc.
-
-## Notes
-
-- This skill uses a black box search engine placeholder
-- Actual implementation requires specific search engine software
-- Parameters may need adjustment for different search engines
-- Always validate results with decoy-based FDR estimation
+Written as `Name (site)`. Known names include Carbamidomethyl, Oxidation, Acetyl, Phospho,
+Deamidated, Methyl, Dimethyl, Trimethyl, GlyGly, Carbamyl, TMT6plex, TMTpro, iTRAQ4plex,
+iTRAQ8plex. Any other can be given by mass: `79.96633 (STY)`. Sites are residue letters,
+`N-term`, `C-term`, `Protein N-term` or `Protein C-term`.

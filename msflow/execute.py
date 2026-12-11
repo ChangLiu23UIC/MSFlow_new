@@ -144,7 +144,12 @@ def _matches(name: str, patterns: list[str]) -> int | None:
 
 
 def _files(folder: Path) -> list[Path]:
-    return sorted(p for p in folder.rglob("*") if p.is_file() and p.name not in (LOG, COMMAND)) if folder.is_dir() else []
+    """What a step wrote. Anything under a folder whose name starts with '_' is the step's own
+    working files (a search engine leaves hundreds) and is not passed on."""
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.rglob("*") if p.is_file() and p.name not in (LOG, COMMAND)
+                  and not any(part.startswith("_") for part in p.relative_to(folder).parts[:-1]))
 
 
 def _output_name(node_id: str, skill: Skill, name: str, value, main: bool) -> str:

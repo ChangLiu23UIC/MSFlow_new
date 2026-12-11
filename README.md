@@ -36,10 +36,14 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
      a first step reads from there.
    - A step whose skill has no working script cannot run. Put its output files in its
      folder and run again: the run carries on from there.
+   - A folder whose name starts with `_` inside a step's folder holds that step's working
+     files (FragPipe's are in `_fragpipe/`) and is not passed to the next step.
    - Checked on 2026-12-10 with real scripts on made-up data (log2, differential test,
-     volcano, heatmap) and one real Thermo raw file converted by msconvert. Not yet run
-     on a whole paper: the database search, quantification and download steps have no
-     working script.
+     volcano, heatmap) and one real Thermo raw file converted by msconvert.
+   - Checked on 2026-12-11 on PRIDE dataset PXD000001 (one TMT 6-plex raw file): download,
+     FragPipe search with TMT quantification (485 proteins), reporter-ion protein matrix
+     and log2 transform ran as one workflow. A label-free search of a human raw file also
+     ran (3,409 proteins). Not yet run on a whole paper from its PDF, and not on DIA data.
 
 Not read from the paper yet: the acquisition method, the sample files and which sample
 belongs to which condition (so the sample names in a differential test are made up),
@@ -50,8 +54,22 @@ and the numbers to check a reproduction against. Chat is not built yet either.
 Copy `tools.example.yaml` to `tools.yaml` and fill in where MSFragger, MSBooster,
 Philosopher, msconvert and the rest are installed. `tools.yaml` is not committed.
 A skill script gets each path from the environment (`msconvert` is
-`MSFLOW_TOOL_MSCONVERT`), and `GET /api/tools` says which were found. Today only
-`raw-to-mzml` uses one (msconvert).
+`MSFLOW_TOOL_MSCONVERT`), and `GET /api/tools` says which were found.
+
+Three skills drive outside programs or services:
+
+| Skill | What it runs |
+|---|---|
+| `download-pride-files` | Downloads a dataset's files from PRIDE over HTTPS by its PXD accession. Stops before starting if the files exceed `max_total_gb` (50 by default) |
+| `raw-to-mzml` | msconvert |
+| `mzml-database-search` | FragPipe without its window: MSFragger, MSBooster, Percolator, ProteinProphet, and IonQuant or TMT-Integrator. Only `programs: fragpipe` is needed; the other FragPipe paths in `tools.yaml` are for scripts that call a program directly |
+
+`tmt-reporter-quant` needs no outside program: it builds the protein matrix from the search's PSM table.
+
+The paper does not say which file is which sample, so the search reads two optional files
+put beside the spectra: `samples.tsv` (`file`, `experiment`, `replicate`) and, for TMT or
+iTRAQ, a file ending `annotation.txt` (`channel sample` per line). Without them each file is
+a sample (label-free) and each channel is named after itself.
 
 ## Run it
 

@@ -15,7 +15,8 @@ def test_skills_load_and_know_what_can_run():
     found = _skills()
     assert "proteomics-common" not in found          # helper code, not a step
     assert found["deg-analysis"].runnable
-    assert not found["mzml-database-search"].runnable  # placeholder script
+    assert found["mzml-database-search"].runnable    # drives FragPipe
+    assert found["download-pride-files"].runnable and found["tmt-reporter-quant"].runnable
     assert not found["pca-analysis"].runnable        # no script
     assert found["deg-analysis"].parameter("input").required
 
@@ -23,8 +24,7 @@ def test_skills_load_and_know_what_can_run():
 def test_add_node_rejects_what_cannot_run():
     b = dag.Builder(_skills())
     assert "unknown skill" in b.add_node(id="x", skill="nope", parameters={})
-    assert "required parameter 'set2'" in b.add_node(
-        id="venn", skill="venn-diagram", parameters={"set1": "a.txt", "output": "v.png"})
+    assert "required parameter 'accession'" in b.add_node(id="get", skill="download-pride-files", parameters={})
     assert "not a parameter" in b.add_node(
         id="deg", skill="deg-analysis",
         parameters={"input": "m.csv", "output_dir": "deg", "group1_samples": "a", "group2_samples": "b", "alpha": "0.05"})
@@ -57,6 +57,12 @@ def test_add_edge_checks_files_and_cycles():
     b.add_node(id="log2", skill="log2-transform", parameters={"input": "b.csv", "output": "c.csv"})
     assert b.add_edge("filter", "log2").startswith("Edge")
     assert "cycle" in b.add_edge("log2", "filter")
+
+
+def test_file_paths_need_not_be_given():
+    b = dag.Builder(_skills())                       # the run sets them, so a step may leave them out
+    assert b.add_node(id="venn", skill="venn-diagram", parameters={}).startswith("Added")
+    assert b.add_node(id="search", skill="mzml-database-search", parameters={"quantification": "lfq"}).startswith("Added")
 
 
 def test_finish_needs_every_node_connected():

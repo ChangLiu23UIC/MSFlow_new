@@ -26,6 +26,7 @@ import requests
 import yaml
 
 from . import config
+from .execute import is_input, is_output
 from .skills import Skill, describe, load
 
 MAX_TURNS = 100       # model replies per build; a 10-step graph needs about 25 calls
@@ -41,9 +42,11 @@ each node runs one skill, each edge passes files from one node to the next.
 
 Work only through the tools, one call at a time, in this order:
 1. set_workflow_metadata, once.
-2. add_node for every step, from the raw data to the last figure: get the sequence
-   database, prepare it, convert the raw files, search them, process the result
-   table, then one node per entry in the spec's `analyses`.
+2. add_node for every step, from the raw data to the last figure: download the raw
+   files (when the spec gives a PXD accession), get the sequence database, prepare it,
+   convert the raw files, search them, process the result table, then one node per
+   entry in the spec's `analyses`. The search also quantifies: set its `quantification`
+   to what the spec says was used (label-free, or the TMT / iTRAQ label).
 3. add_edge for every pair of nodes where one reads what the other writes. An entry's
    `needs` in the spec tells you which earlier step it reads. A step that reads two
    kinds of file needs an edge for each: the database search reads the spectra AND the
@@ -55,8 +58,9 @@ Rules:
 - Give every REQUIRED parameter. Use only parameter names the skill lists. All values
   are strings. Copy values from the spec (enzyme, tolerances, modifications, organism,
   thresholds); do not invent values the spec does not give, leave optional ones out.
-- Files: the dataset's raw files are in `raw/`. Each node writes into a folder named
-  after its id, so a later node reads `<earlier-node-id>/<file name>`.
+- Files: each node writes into a folder named after its id, and reads the files of
+  the nodes joined to it by an edge. Parameters that are file or folder paths may be
+  left out; they are filled in when the workflow runs.
 - One node per kind of step, not one per file: a single node converts all the raw
   files, a single node searches all of them. Make two nodes of the same skill only
   when the spec runs an analysis separately (`run_per`).
@@ -157,7 +161,8 @@ class Builder:
         values = {k: v if isinstance(v, str) else json.dumps(v) if isinstance(v, (dict, list)) else str(v)
                   for k, v in parameters.items() if k in known}
         for p in found.parameters:
-            if p.required and not values.get(p.name, "").strip() and p.default is None:
+            wired = is_input(p.name) or is_output(p.name)     # file paths are set when the workflow runs
+            if p.required and not wired and not values.get(p.name, "").strip() and p.default is None:
                 problems.append(f"required parameter '{p.name}' is missing ({p.description})")
             if p.values and p.name in values and values[p.name] not in p.values:
                 problems.append(f"'{p.name}' must be one of {', '.join(p.values)}, not '{values[p.name]}'")

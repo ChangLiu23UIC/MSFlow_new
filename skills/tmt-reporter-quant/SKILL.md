@@ -8,16 +8,16 @@ description: >
   reference-channel ratios.
 inputs:
   - "*_search_results.tsv"
-  - "*.mzML"
-  - "*.tsv"
+  - "psm*.tsv"
 outputs:
   - "protein_matrix.csv"
   - "psm_reporter_intensities.csv"
+  - "psm_counts.csv"
   - "tmt_quant_log.txt"
 parameters:
   - name: input
     type: string
-    description: Search results table (with reporter ions) or mzML directory
+    description: PSM table from the database search, with one reporter-ion intensity column per channel (the search must be run with quantification set to the label)
     required: true
   - name: output
     type: string
@@ -30,7 +30,7 @@ parameters:
     required: true
   - name: channel_map
     type: string
-    description: JSON mapping of channel label to sample name
+    description: 'JSON mapping of channel label to sample name, e.g. {"126": "control_1", "127N": "treated_1"}'
   - name: reference_channel
     type: string
     description: Channel used as the denominator for ratio quantification
@@ -47,43 +47,35 @@ parameters:
 
 # TMT / iTRAQ Reporter-Ion Quantification
 
-Aggregate reporter-ion intensities from isobaric-labeled search results into a
-protein-by-channel intensity matrix.
+Turn the reporter-ion intensities in the search's PSM table into a protein-by-channel matrix.
 
 ## Usage
 
 ```bash
-python scripts/tmt_quant.py --input search_results.tsv --plex tmt16 \
-  --channel_map '{"126":"ctrl_1","127N":"ctrl_2","134N":"case_8"}' \
-  --reference_channel 126 --output quant/
+python scripts/tmt_quant.py --input psm_search_results.tsv --plex tmt16 \
+  --channel_map '{"126":"ctrl_1","127N":"ctrl_2","134N":"case_8"}' --output protein_matrix.csv
 ```
 
-## Parameters
+## What it does
 
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| input | string | yes | - | Search results or mzML directory |
-| output | string | yes | - | Output matrix path |
-| plex | enum | yes | - | tmt6/10/11/16/18, itraq4/8 |
-| channel_map | string | no | - | JSON channel → sample map |
-| reference_channel | string | no | - | Denominator channel for ratios |
-| normalization | enum | no | median | median, sum, none |
-| min_reporter_intensity | number | no | 0 | Min reporter intensity filter |
+1. Reads the PSM table written by `mzml-database-search` when its `quantification` is a label
+   (`tmt10`, `tmt16`, ...). Each channel is a column named `Intensity <sample>`.
+2. Leaves out decoys, contaminants, PSMs shared between proteins, PSMs with precursor purity
+   below 0.5, and PSMs with no reporter signal (or none reaching `min_reporter_intensity`).
+3. Adds the intensities up per protein.
+4. Evens out the channels: each is scaled so the channel medians (or sums) are equal. Channels
+   with almost no signal are taken as unused and left out of this.
+5. With `reference_channel`, divides every channel by that one.
 
-## Process
+## Output
 
-1. Read PSM-level reporter-ion intensities for the declared plex.
-2. Filter low-intensity reporters and map channels to samples.
-3. Roll up PSM → peptide → protein intensities.
-4. Normalize across channels; optionally compute reference-channel ratios.
+| File | What it is |
+|------|------------|
+| `protein_matrix.csv` | Protein, gene, one column per channel. Summed intensities on the raw scale (not log-transformed), or ratios to the reference channel. Empty where there was no signal |
+| `psm_counts.csv` | Number of PSMs behind each protein |
+| `psm_reporter_intensities.csv` | The PSMs that were used, with their intensities |
+| `tmt_quant_log.txt` | What was left out and the scaling applied to each channel |
 
-## Output Files
-
-- `protein_matrix.csv` — protein-by-channel intensities (downstream-ready).
-- `psm_reporter_intensities.csv` — PSM-level reporter values.
-- `tmt_quant_log.txt` — parameters and channel summary.
-
-## Notes
-
-- Output feeds `contaminant-filter` → `log2-transform` → statistical analysis.
-- For label-free runs use the search engine's intensities directly instead.
+The search step also writes a `protein_matrix.csv` of its own for labelled runs (TMT-Integrator:
+log2, normalized, virtual reference). Use this step instead when the paper summed reporter
+intensities itself, used a reference channel, or when the channels need naming.
