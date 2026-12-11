@@ -42,8 +42,20 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
      volcano, heatmap) and one real Thermo raw file converted by msconvert.
    - Checked on 2026-12-11 on PRIDE dataset PXD000001 (one TMT 6-plex raw file): download,
      FragPipe search with TMT quantification (485 proteins), reporter-ion protein matrix
-     and log2 transform ran as one workflow. A label-free search of a human raw file also
-     ran (3,409 proteins). Not yet run on a whole paper from its PDF, and not on DIA data.
+     and log2 transform ran as one workflow. An identification-only search of a human raw
+     file also ran (3,409 proteins).
+   - Checked on 2026-12-11 on a whole paper from its PDF (Cell Reports 2025, PXD059551, 16 DIA
+     raw files, E. coli): download, conversion, DIA search and identification count ran;
+     379 proteins against the authors' 443, 342 genes shared, and all eight proteins of the
+     paper's pull-down result found. The search settings read from the paper had to be
+     corrected by hand in that run. The paper has no differential test, so the analysis
+     steps (differential test, volcano, heatmap) are still untested on real data.
+   - Not yet run: label-free quantification across several files, iTRAQ, TMT sets above 6-plex.
+
+Known gaps: nothing says which raw file is which sample, so a differential test cannot
+run unaided; `deg-analysis` with its default test gives wrong fold changes on
+log-transformed input; `merge-tables`, `normalize-matrix`, `pca-analysis` and
+`generate-report` have no script; nothing compares the result with the paper's numbers.
 
 Not read from the paper yet: the acquisition method, the sample files and which sample
 belongs to which condition (so the sample names in a differential test are made up),
