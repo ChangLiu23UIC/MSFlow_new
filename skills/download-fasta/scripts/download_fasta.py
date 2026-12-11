@@ -9,6 +9,7 @@ and appends common contaminant proteins.
 
 import argparse
 import gzip
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +34,48 @@ UNIPROT_PROTEOMES = {
     "bovine": "UP000009136",
     "cow": "UP000009136",
 }
+
+# Scientific names, as papers write them
+SCIENTIFIC_NAMES = {
+    "homo sapiens": "UP000005640",
+    "mus musculus": "UP000000589",
+    "rattus norvegicus": "UP000002494",
+    "saccharomyces cerevisiae": "UP000002311",
+    "escherichia coli": "UP000000625",
+    "escherichia coli k-12": "UP000000625",
+    "escherichia coli k12": "UP000000625",
+    "e. coli": "UP000000625",
+    "arabidopsis thaliana": "UP000006548",
+    "drosophila melanogaster": "UP000000803",
+    "danio rerio": "UP000000437",
+    "gallus gallus": "UP000000539",
+    "sus scrofa": "UP000008227",
+    "bos taurus": "UP000009136",
+}
+
+
+def find_reference_proteome(organism):
+    """Ask UniProt for the reference proteome of an organism it was not told about. None if there is none."""
+    import json
+    from urllib.parse import quote
+
+    name = re.sub(r"[^A-Za-z0-9 .\-]", " ", organism).strip()
+    if not name:
+        return None
+    query = quote(f'(organism_name:"{name}") AND (reference:true)')
+    url = f"https://rest.uniprot.org/proteomes/search?query={query}&fields=upid,organism,protein_count&size=1&format=json"
+    try:
+        check_url(url)
+        with urlopen(Request(url, headers={"User-Agent": "msflow-download-fasta"}), timeout=60) as reply:
+            results = json.load(reply).get("results") or []
+    except (OSError, ValueError):
+        return None
+    if not results:
+        return None
+    found = results[0]
+    print(f"UniProt reference proteome for '{organism}': {found.get('id')} ({(found.get('taxonomy') or {}).get('scientificName', '')})")
+    return found.get("id")
+
 
 # Common organism name → NCBI taxonomy ID mapping
 NCBI_TAXONOMY = {
@@ -70,14 +113,14 @@ def resolve_uniprot_url(organism, reviewed_only=False, include_isoforms=False):
         proteome_id = organism.upper()
     else:
         organism_key = organism.lower().strip()
-        if organism_key not in UNIPROT_PROTEOMES:
-            print(f"Error: Unknown organism '{organism}'")
-            print(f"Known organisms: {', '.join(sorted(UNIPROT_PROTEOMES.keys()))}")
+        proteome_id = UNIPROT_PROTEOMES.get(organism_key) or SCIENTIFIC_NAMES.get(organism_key) or find_reference_proteome(organism)
+        if not proteome_id:
+            print(f"Error: Unknown organism '{organism}': UniProt has no reference proteome under that name.")
+            print(f"Known short names: {', '.join(sorted(UNIPROT_PROTEOMES.keys()))}")
             print(
                 "You can also pass a UniProt proteome ID directly (e.g., UP000005640)"
             )
             sys.exit(1)
-        proteome_id = UNIPROT_PROTEOMES[organism_key]
 
     # Build UniProt REST API query
     query_parts = [f"(proteome:{proteome_id})"]
