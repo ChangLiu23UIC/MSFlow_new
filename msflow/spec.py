@@ -69,7 +69,10 @@ def _same(a: dict, b: dict) -> bool:
         (a.get("site") or a.get("position") or "").lower() == (b.get("site") or b.get("position") or "").lower()
 
 
-# Variable modifications a methods text names in ways the model is known to skip.
+_CARBAMIDOMETHYL = {"name": "Carbamidomethyl", "unimod": "UNIMOD:4", "site": "C", "position": "Anywhere"}
+_CARBAMIDOMETHYL_NAMED = re.compile(r"carbamidomethyl|iodoacetamide", re.I)
+
+# Variable modifications the PRIDE protocol text names in ways the model is known to skip.
 _NAMED = [
     (re.compile(r"\box(idation)?\s*\(?\s*(of\s+)?(m|met|methionine)\b|\bmethionine oxidation", re.I),
      {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}),
@@ -78,23 +81,31 @@ _NAMED = [
 ]
 
 
+def _is_carbamidomethyl(mod: dict) -> bool:
+    return (mod.get("name") or "").lower().startswith("carbamidomethyl")
+
+
 def correct_modifications(param: dict) -> tuple[dict, list[dict]]:
     """The modifications field with the model's known mistakes put right, and what was changed.
 
-    The model reads a list such as "Modifications = C carbamidomethylation, Ox(M)", which
-    does not say which are fixed, and tends to call the first one variable and drop the
-    rest. Two other sources settle it: the SDRF says which are fixed, and PRIDE lists the
-    modifications that were identified. So: a modification the SDRF calls fixed is fixed;
-    one PRIDE lists, or the quoted text names, is variable unless it is fixed.
+    The model reads the dataset's protocol text from PRIDE. A list there such as
+    "Modifications = C carbamidomethylation, Ox(M)" does not say which are fixed, and the
+    model tends to call the first one variable and drop the rest. So:
+    - carbamidomethylation is always fixed, wherever it is seen (any source, or the quoted text);
+    - a modification the SDRF calls fixed is fixed;
+    - one PRIDE lists as identified, or the quoted text names, is variable unless it is fixed.
     """
     value = param.get("effective_value")
     if not isinstance(value, dict):
         return param, []
     fixed, variable = list(value.get("fixed") or []), list(value.get("variable") or [])
     source = dict(param.get("source") or {})
+    listed = list((param.get("api_identified_ptms") or {}).get("mapped") or [])
+    evidence = param.get("evidence") or ""
     changes = []
 
-    for mod in (param.get("sdrf_value") or {}).get("fixed") or []:
+    def make_fixed(mod: dict, where: str) -> None:
+        nonlocal variable
         moved = [m for m in variable if _same(m, mod)]
         if moved:
             variable = [m for m in variable if not _same(m, mod)]
@@ -102,13 +113,19 @@ def correct_modifications(param: dict) -> tuple[dict, list[dict]]:
                             "other": _mods(moved), "other_source": "pride_protocol"})
         if not any(_same(m, mod) for m in fixed):
             fixed.append(mod)
-            source["fixed"] = "sdrf"
+            source["fixed"] = where
 
-    listed = list((param.get("api_identified_ptms") or {}).get("mapped") or [])
-    evidence = param.get("evidence") or ""
+    for mod in [m for m in variable if _is_carbamidomethyl(m)]:
+        make_fixed(mod, "rule")
+    if any(_is_carbamidomethyl(m) for m in listed) or _CARBAMIDOMETHYL_NAMED.search(evidence):
+        if not any(_is_carbamidomethyl(m) for m in fixed):
+            make_fixed(_CARBAMIDOMETHYL, "rule")
+    for mod in (param.get("sdrf_value") or {}).get("fixed") or []:
+        make_fixed(mod, "sdrf")
+
     named = [mod for pattern, mod in _NAMED if pattern.search(evidence)]
     for mod, where in [(m, "api") for m in listed] + [(m, "protocol") for m in named]:
-        if not any(_same(m, mod) for m in fixed + variable):
+        if not _is_carbamidomethyl(mod) and not any(_same(m, mod) for m in fixed + variable):
             variable.append(mod)
             source["variable"] = where
 

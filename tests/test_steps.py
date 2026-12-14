@@ -405,6 +405,17 @@ def test_modifications_the_model_misread_are_put_right_from_the_other_sources():
     del param["api_identified_ptms"]
     s = spec.build("T", "p.pdf", "", "PXD059551", {"parameters": {"modifications": param}})
     assert [m["name"] for m in s["search"]["variable_modifications"]] == ["Oxidation"]
+    # carbamidomethylation is fixed wherever it is seen, with no SDRF to say so
+    del param["sdrf_value"]
+    s = spec.build("T", "p.pdf", "", "PXD059551", {"parameters": {"modifications": param}})
+    assert [m["name"] for m in s["search"]["fixed_modifications"]] == ["Carbamidomethyl"]
+    assert [m["name"] for m in s["search"]["variable_modifications"]] == ["Oxidation"]
+    assert s["sources"]["search.fixed_modifications"] == "rule"
+    listed = {"effective_value": {"fixed": [], "variable": []},
+              "api_identified_ptms": {"mapped": [dict(carb)]}}
+    s = spec.build("T", "p.pdf", "", "PXD059551", {"parameters": {"modifications": listed}})
+    assert [m["name"] for m in s["search"]["fixed_modifications"]] == ["Carbamidomethyl"]
+    assert not s["search"]["variable_modifications"]
 
 
 def test_modifications_that_agree_are_left_alone():
