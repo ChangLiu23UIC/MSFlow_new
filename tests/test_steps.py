@@ -384,3 +384,29 @@ def test_paper_with_no_analyses_says_so(client):
     state = upload(client)
     assert step(state, "analyses")["detail"].startswith("Found none")
     assert state["analyses"]["items"] == [] and state["build"]["no_analyses"] is True
+
+
+def test_modifications_the_model_misread_are_put_right_from_the_other_sources():
+    carb = {"name": "Carbamidomethyl", "unimod": "UNIMOD:4", "site": "C", "position": "Anywhere"}
+    param = {   # what Paper_model returned for PXD059551
+        "effective_value": {"fixed": [], "variable": [carb], "max_variable_mods": 1},
+        "evidence": "Modifications = N-term M excision, C carbamidomethylation, Ox(M);",
+        "sdrf_value": {"fixed": [carb], "variable": [], "max_variable_mods": None},
+        "source": {"fixed": "sdrf", "variable": "protocol", "max_variable_mods": "protocol"},
+        "api_identified_ptms": {"mapped": [{"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M",
+                                            "position": "Anywhere"}]},
+    }
+    s = spec.build("T", "p.pdf", "", "PXD059551", {"parameters": {"modifications": param}})
+    assert s["search"]["fixed_modifications"] == [{"name": "Carbamidomethyl", "unimod": "UNIMOD:4", "site": "C"}]
+    assert s["search"]["variable_modifications"] == [{"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M"}]
+    assert s["conflicts"] == [{"field": "search.variable_modifications", "used": "not variable",
+                               "other": "Carbamidomethyl (C)", "other_source": "pride_protocol"}]
+    # with no PRIDE list, the quoted text still gives the oxidation
+    del param["api_identified_ptms"]
+    s = spec.build("T", "p.pdf", "", "PXD059551", {"parameters": {"modifications": param}})
+    assert [m["name"] for m in s["search"]["variable_modifications"]] == ["Oxidation"]
+
+
+def test_modifications_that_agree_are_left_alone():
+    param = RECORD["parameters"]["modifications"]
+    assert spec.correct_modifications(param) == (param, [])

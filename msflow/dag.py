@@ -299,6 +299,70 @@ def spec_for_model(spec: dict) -> str:
     return yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=100)
 
 
+SEARCH_SKILL = "mzml-database-search"
+SEARCH_SETTINGS = ("search_type", "quantification", "enzyme", "missed_cleavages", "fixed_mods", "variable_mods",
+                   "precursor_tolerance", "fragment_tolerance", "fdr_threshold")
+
+
+def _mod_text(mods) -> str | None:
+    """Spec modifications as the search script reads them: 'Oxidation (M), Acetyl (Protein N-term)'."""
+    if mods is None:
+        return None
+    return ", ".join(f"{m['name']} ({m.get('site') or m.get('position')})" for m in mods
+                     if isinstance(m, dict) and m.get("name") and (m.get("site") or m.get("position"))) or "none"
+
+
+def search_settings(spec: dict) -> dict:
+    """The search step's parameters as the spec gives them.
+
+    These are copied by code, not by the model, which garbles or drops them. A value the
+    spec marks as a default (found nowhere, only backfilled) is left out, so the search
+    program's own setting for that kind of data stands.
+    """
+    search = spec.get("search") or {}
+    sources = spec.get("sources") or {}
+    quant = (spec.get("design") or {}).get("quantification") or {}
+    given = lambda path: sources.get(path) != "default"   # noqa: E731
+    out = {}
+
+    mode = str(search.get("mode") or "").lower()
+    if mode in ("dda", "dia"):
+        out["search_type"] = mode
+    strategy, plex = str(quant.get("strategy") or "").lower().replace("-", ""), quant.get("plex")
+    if "lfq" in strategy or strategy == "labelfree":
+        out["quantification"] = "lfq"
+    elif strategy in ("tmt", "tmtpro", "itraq") and plex:
+        kind = f"{'itraq' if strategy == 'itraq' else 'tmt'}{int(plex)}"
+        if kind in ("tmt6", "tmt10", "tmt11", "tmt16", "tmt18", "itraq4", "itraq8"):
+            out["quantification"] = kind
+    if search.get("enzyme") and given("search.enzyme"):
+        out["enzyme"] = str(search["enzyme"])
+    if search.get("missed_cleavages") is not None and given("search.missed_cleavages"):
+        out["missed_cleavages"] = str(search["missed_cleavages"])
+    for key, path in (("fixed_mods", "fixed_modifications"), ("variable_mods", "variable_modifications")):
+        text = _mod_text(search.get(path))
+        # an empty list usually means "not read", so it does not clear the search program's defaults
+        if text and text != "none" and given(f"search.{path}"):
+            out[key] = text
+    for key, path in (("precursor_tolerance", "precursor_tolerance"), ("fragment_tolerance", "fragment_tolerance")):
+        tol = search.get(path) or {}
+        if tol.get("value") is not None and tol.get("unit") and given(f"search.{path}.value"):
+            out[key] = f"{tol['value']:g} {tol['unit']}"
+    fdr = (search.get("fdr") or {}).get("psm")
+    if fdr is not None and given("search.fdr.psm"):
+        out["fdr_threshold"] = f"{fdr:g}"
+    return out
+
+
+def apply_search_settings(workflow: dict, spec: dict) -> None:
+    """Every database-search step gets the spec's search settings and none of the model's own."""
+    settings = search_settings(spec)
+    for node in workflow.get("nodes") or []:
+        if node.get("skill") == SEARCH_SKILL:
+            kept = {k: v for k, v in (node.get("parameters") or {}).items() if k not in SEARCH_SETTINGS}
+            node["parameters"] = {**kept, **settings}
+
+
 def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
           on_change: Callable[[dict], None] | None = None) -> dict:
     """Have the model build the workflow for `spec`.
@@ -352,6 +416,7 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
             stopped = f"the model made {stuck} rejected calls in a row"
             break
 
+    apply_search_settings(builder.workflow(), spec)
     problems = builder.problems()
     if not builder.finished:
         problems = [stopped or f"not finished after {MAX_TURNS} replies"] + problems

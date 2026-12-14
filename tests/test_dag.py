@@ -180,3 +180,26 @@ def test_a_spec_with_no_analyses_gets_no_analysis_steps():
     seen.clear()
     dag.build(with_analyses, _skills(), ask=ask)
     assert "## deg-analysis" in seen["system"] and "lists no analyses" not in seen["user"]
+
+
+def test_search_settings_come_from_the_spec_not_from_the_model():
+    spec = {"design": {"quantification": {"strategy": "LFQ", "plex": None}},
+            "search": {"mode": "DIA", "enzyme": "Trypsin", "missed_cleavages": 2,
+                       "precursor_tolerance": {"value": 20, "unit": "ppm"},
+                       "fixed_modifications": [{"name": "Carbamidomethyl", "site": "C"}],
+                       "variable_modifications": [{"name": "Oxidation", "site": "M"},
+                                                  {"name": "Acetyl", "position": "Protein N-term"}],
+                       "fdr": {"psm": 0.01}},
+            "sources": {"search.missed_cleavages": "default", "search.precursor_tolerance.value": "default",
+                        "search.fdr.psm": "default", "search.enzyme": "pride_protocol"}}
+    workflow = {"nodes": [{"id": "s", "skill": "mzml-database-search",
+                           "parameters": {"variable_mods": "Carbamidomethyl:UNIMOD:4;max:1", "fasta_db": "db",
+                                          "precursor_tolerance": "20ppm"}},
+                          {"id": "c", "skill": "raw-to-mzml", "parameters": {"vendor": "auto"}}]}
+    dag.apply_search_settings(workflow, spec)
+    assert workflow["nodes"][0]["parameters"] == {
+        "fasta_db": "db", "search_type": "dia", "quantification": "lfq", "enzyme": "Trypsin",
+        "fixed_mods": "Carbamidomethyl (C)", "variable_mods": "Oxidation (M), Acetyl (Protein N-term)"}
+    assert workflow["nodes"][1]["parameters"] == {"vendor": "auto"}
+    assert dag.search_settings({"design": {"quantification": {"strategy": "TMT", "plex": 6}}}) == {"quantification": "tmt6"}
+    assert dag.search_settings({}) == {}

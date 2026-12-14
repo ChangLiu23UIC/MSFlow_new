@@ -64,6 +64,59 @@ def _mod_list(mods):
     return out
 
 
+def _same(a: dict, b: dict) -> bool:
+    return (a.get("name") or "").lower() == (b.get("name") or "").lower() and \
+        (a.get("site") or a.get("position") or "").lower() == (b.get("site") or b.get("position") or "").lower()
+
+
+# Variable modifications a methods text names in ways the model is known to skip.
+_NAMED = [
+    (re.compile(r"\box(idation)?\s*\(?\s*(of\s+)?(m|met|methionine)\b|\bmethionine oxidation", re.I),
+     {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}),
+    (re.compile(r"\bn-?term(inal)?\s+(protein\s+)?acetyl|\bacetyl(ation)?\s*\(?\s*(of\s+)?(the\s+)?(protein\s+)?n-?term", re.I),
+     {"name": "Acetyl", "unimod": "UNIMOD:1", "position": "Protein N-term"}),
+]
+
+
+def correct_modifications(param: dict) -> tuple[dict, list[dict]]:
+    """The modifications field with the model's known mistakes put right, and what was changed.
+
+    The model reads a list such as "Modifications = C carbamidomethylation, Ox(M)", which
+    does not say which are fixed, and tends to call the first one variable and drop the
+    rest. Two other sources settle it: the SDRF says which are fixed, and PRIDE lists the
+    modifications that were identified. So: a modification the SDRF calls fixed is fixed;
+    one PRIDE lists, or the quoted text names, is variable unless it is fixed.
+    """
+    value = param.get("effective_value")
+    if not isinstance(value, dict):
+        return param, []
+    fixed, variable = list(value.get("fixed") or []), list(value.get("variable") or [])
+    source = dict(param.get("source") or {})
+    changes = []
+
+    for mod in (param.get("sdrf_value") or {}).get("fixed") or []:
+        moved = [m for m in variable if _same(m, mod)]
+        if moved:
+            variable = [m for m in variable if not _same(m, mod)]
+            changes.append({"field": "search.variable_modifications", "used": "not variable",
+                            "other": _mods(moved), "other_source": "pride_protocol"})
+        if not any(_same(m, mod) for m in fixed):
+            fixed.append(mod)
+            source["fixed"] = "sdrf"
+
+    listed = list((param.get("api_identified_ptms") or {}).get("mapped") or [])
+    evidence = param.get("evidence") or ""
+    named = [mod for pattern, mod in _NAMED if pattern.search(evidence)]
+    for mod, where in [(m, "api") for m in listed] + [(m, "protocol") for m in named]:
+        if not any(_same(m, mod) for m in fixed + variable):
+            variable.append(mod)
+            source["variable"] = where
+
+    if fixed == (value.get("fixed") or []) and variable == (value.get("variable") or []):
+        return param, []
+    return {**param, "effective_value": {**value, "fixed": fixed, "variable": variable}, "source": source}, changes
+
+
 def _number(x):
     """7.0 -> 7, so the YAML reads the way the paper does."""
     return int(x) if isinstance(x, float) and x.is_integer() else x
@@ -182,7 +235,10 @@ def build(title: str | None, filename: str, front_text: str,
         spec["dataset"]["accession"] = accession
         sources["dataset.accession"] = "paper"
 
-    params = (record or {}).get("parameters") or {}
+    params = dict((record or {}).get("parameters") or {})
+    if isinstance(params.get("modifications"), dict):
+        params["modifications"], changed = correct_modifications(params["modifications"])
+        conflicts.extend(changed)
     for path, field, key, store, show in _LEAVES:
         if show is str:
             show = lambda v: str(_number(v))  # noqa: E731  ("7", not "7.0")
