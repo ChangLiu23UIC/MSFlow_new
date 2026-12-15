@@ -47,9 +47,17 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
    - Checked on 2026-12-11 on a whole paper from its PDF (Cell Reports 2025, PXD059551, 16 DIA
      raw files, E. coli): download, conversion, DIA search and identification count ran;
      379 proteins against the authors' 443, 342 genes shared, and all eight proteins of the
-     paper's pull-down result found. The search settings read from the paper had to be
+     paper's pull-down result found. The search settings read from PRIDE had to be
      corrected by hand in that run. The paper has no differential test, so the analysis
      steps (differential test, volcano, heatmap) are still untested on real data.
+   - Rerun on 2026-12-14 after two corrections, with no hand edits (raw files reused from
+     the first download): same result, 379 proteins, 342 genes shared, eight of eight.
+     The corrections: carbamidomethylation is always a fixed modification, a modification
+     the SDRF calls fixed is fixed, and one PRIDE lists or the protocol text names is added
+     as variable (`msflow/spec.py`); the search step's settings are copied from the spec
+     by code, and what the model wrote for them is dropped (`msflow/dag.py`). A value the
+     spec marks as a default is not passed on, so a default edited by hand in the spec
+     counts only when its entry under `sources` is changed too.
    - Not yet run: label-free quantification across several files, iTRAQ, TMT sets above 6-plex.
 
 Known gaps: nothing says which raw file is which sample, so a differential test cannot
