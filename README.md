@@ -58,7 +58,24 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
      by code, and what the model wrote for them is dropped (`msflow/dag.py`). A value the
      spec marks as a default is not passed on, so a default edited by hand in the spec
      counts only when its entry under `sources` is changed too.
-   - Not yet run: label-free quantification across several files, iTRAQ, TMT sets above 6-plex.
+   - Checked on 2026-12-17 on a second whole paper from its PDF (Molecular Cell 2024, PXD044261,
+     18 label-free DDA raw files, human and mouse, 13.6 GB), with no hand edits: download,
+     conversion and two label-free searches ran. Against the authors' three MaxQuant tables,
+     by lead gene: 90% of theirs found in the human experiment, 89% and 87% in the two mouse
+     ones; rank correlation of LFQ intensities 0.81 to 0.89 per sample; p62 enrichment
+     reproduced. The run stopped at `merge-tables` (no script), so the differential test,
+     volcano and heatmap did not run. What went wrong:
+     - The download needed four passes: PRIDE dropped connections and three tries per file
+       were not enough. Each pass repeated the FASTA and decoy steps that had finished.
+     - The graph searched all 18 files against human and again against mouse; the paper
+       searched each cell line against its own species. The mouse search was wired to two
+       database files.
+     - Missed from the paper: the ubiquitin (GlyGly) variable modification, the two bait
+       sequences added to the database, the HEK293 comparison, and that Figures 4D and 4E
+       show the mass spectrometry data. The title was read as the journal's name.
+     - `search_summary.txt` gives protein and peptide counts added up over the samples
+       (46,396 proteins where the matrix has 4,925).
+   - Not yet run: iTRAQ, TMT sets above 6-plex.
 
 Known gaps: nothing says which raw file is which sample, so a differential test cannot
 run unaided; `deg-analysis` with its default test gives wrong fold changes on
