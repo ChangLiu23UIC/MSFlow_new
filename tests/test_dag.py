@@ -203,3 +203,64 @@ def test_search_settings_come_from_the_spec_not_from_the_model():
     assert workflow["nodes"][1]["parameters"] == {"vendor": "auto"}
     assert dag.search_settings({"design": {"quantification": {"strategy": "TMT", "plex": 6}}}) == {"quantification": "tmt6"}
     assert dag.search_settings({}) == {}
+
+
+TWO_SPECIES = {"database": {"proteomes": [{"organism": "Homo sapiens", "reviewed_only": True},
+                                          {"organism": "Mus musculus", "reviewed_only": True}]},
+               "analyses": [{"id": "differential", "type": "differential_abundance"}]}
+
+
+def _drawn_for_two_species():
+    """The graph Gemma drew for PXD044261: a database and a search per species, joined by a merge."""
+    node = lambda id, skill, **p: ("add_node", {"id": id, "skill": skill, "title": id, "parameters": p})   # noqa: E731
+    edge = lambda a, b: ("add_edge", {"source": a, "target": b})                                            # noqa: E731
+    return _script(
+        ("set_workflow_metadata", {"title": "Demo", "description": "d"}),
+        node("get", "download-pride-files", accession="PXD044261"),
+        node("human-db", "download-fasta", organism="Homo sapiens", reviewed_only="true"),
+        node("mouse-db", "download-fasta", organism="Mus musculus", reviewed_only="true"),
+        node("convert", "raw-to-mzml"), node("decoys", "add-reverse-decoys"),
+        node("search-human", "mzml-database-search"), node("search-mouse", "mzml-database-search"),
+        node("merge", "merge-tables", inputs="search-human,search-mouse", output="merge/m.csv"),
+        node("deg", "deg-analysis", group1_samples="c2", group2_samples="c4"),
+        edge("get", "convert"), edge("human-db", "decoys"), edge("mouse-db", "search-mouse"),
+        edge("convert", "search-human"), edge("convert", "search-mouse"),
+        edge("search-human", "merge"), edge("search-mouse", "merge"), edge("merge", "deg"),
+        edge("decoys", "search-human"), edge("decoys", "search-mouse"),
+        ("finish_workflow", {}),
+    )
+
+
+def test_several_species_get_one_database_and_one_search():
+    result = dag.build(TWO_SPECIES, _skills(), ask=_drawn_for_two_species())
+    wf = result["workflow"]
+    assert result["ok"] and result["problems"] == []
+    assert [n["id"] for n in wf["nodes"]] == ["get", "human-db", "convert", "decoys", "search-human", "deg"]
+    assert sorted((e["source"], e["target"]) for e in wf["edges"]) == [
+        ("convert", "search-human"), ("decoys", "search-human"), ("get", "convert"),
+        ("human-db", "decoys"), ("search-human", "deg")]
+    database = wf["nodes"][1]
+    assert database["parameters"]["organism"] == "Homo sapiens, Mus musculus"
+    assert database["parameters"]["reviewed_only"] == "true"
+    assert "Homo sapiens" not in database["title"] or "Mus musculus" in database["title"]
+    assert "Human" not in wf["nodes"][4]["title"]
+    assert len(result["adjusted"]) >= 3               # what code changed is said
+
+
+def test_the_database_step_takes_its_organism_from_the_spec():
+    wf = {"nodes": [{"id": "db", "skill": "download-fasta", "title": "db", "parameters": {"organism": "mouse", "include_isoforms": "true"}}],
+          "edges": []}
+    dag.tidy(wf, {"database": {"proteomes": [{"organism": "Homo sapiens", "reviewed_only": False}]}}, _skills())
+    assert wf["nodes"][0]["parameters"] == {"organism": "Homo sapiens", "include_isoforms": "true", "reviewed_only": "false"}
+    by_url = {"nodes": [{"id": "db", "skill": "download-fasta", "title": "db", "parameters": {"source": "url", "url": "https://x"}}], "edges": []}
+    dag.tidy(by_url, TWO_SPECIES, _skills())
+    assert "organism" not in by_url["nodes"][0]["parameters"]      # a database given by address is left alone
+
+
+def test_a_graph_that_needs_no_tidying_is_left_alone():
+    wf = {"nodes": [{"id": "a", "skill": "contaminant-filter", "title": "a", "parameters": {}},
+                    {"id": "b", "skill": "contaminant-filter", "title": "b", "parameters": {}},
+                    {"id": "m", "skill": "merge-tables", "title": "m", "parameters": {}}],
+          "edges": [{"source": "a", "target": "m", "label": None}, {"source": "b", "target": "m", "label": None}]}
+    before = json.dumps(wf)
+    assert dag.tidy(wf, {}, _skills()) == [] and json.dumps(wf) == before   # two analysis steps and a real merge stay

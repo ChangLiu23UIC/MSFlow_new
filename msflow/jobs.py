@@ -211,12 +211,12 @@ class Runner:
         except Exception as e:  # the skills folder is missing, the spec will not load, ...
             job.step("build", "failed", str(e))
             job.update(status="failed", build={"ok": False, "summary": "", "problems": [str(e)],
-                                               "calls": 0, "rejected": 0, "no_analyses": False})
+                                               "calls": 0, "rejected": 0, "adjusted": [], "no_analyses": False})
             return
         workflow = result["workflow"]
         job.update(workflow=workflow, build={
             "ok": result["ok"], "summary": result["summary"], "problems": result["problems"],
-            "calls": result["calls"], "rejected": result["rejected"],
+            "calls": result["calls"], "rejected": result["rejected"], "adjusted": result.get("adjusted") or [],
             "no_analyses": not paper_spec.get("analyses"),
         })
         if result["ok"]:

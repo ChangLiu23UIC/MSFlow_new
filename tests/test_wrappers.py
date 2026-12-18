@@ -249,3 +249,22 @@ def test_search_counts_each_peptide_and_protein_once_over_the_samples(tmp_path):
     counts = search.gather(work, out, "lfq", [])
     assert counts == {"psm": 8, "peptide": 3, "protein": 3}
     assert len((out / "peptides.tsv").read_text(encoding="utf-8").splitlines()) == 5     # the table still has every row
+
+
+def test_several_organisms_make_one_database(monkeypatch, tmp_path, capsys):
+    fasta = load("download-fasta/scripts/download_fasta.py")
+    asked = []
+    def download_file(url, path):
+        asked.append(url)
+        human = "UP000005640" in url
+        text = ">sp|P1|A_HUMAN\nMKT\n>sp|P9|SHARED\nMAA\n" if human else ">sp|P2|B_MOUSE\nMSS\n>sp|P9|SHARED\nMAA\n"
+        Path(path).write_text(text, encoding="utf-8")
+        return len(text)
+    monkeypatch.setattr(fasta, "download_file", download_file)
+    out = tmp_path / "db.fasta"
+    monkeypatch.setattr(sys, "argv", ["x", "--organism", "Homo sapiens, Mus musculus", "--reviewed_only", "--output", str(out)])
+    fasta.main()
+    assert len(asked) == 2 and all("reviewed%3Atrue" in u for u in asked)
+    assert out.read_text(encoding="utf-8").count(">") == 3            # the entry both have is kept once
+    assert [p.name for p in tmp_path.glob("*.fasta")] == ["db.fasta"]  # no part files left to be read as databases
+    assert "Homo sapiens: 2" in capsys.readouterr().out

@@ -13,7 +13,7 @@ parameters:
     default: "uniprot"
   - name: organism
     type: string
-    description: Organism name (e.g., "human", "mouse", "yeast", "ecoli") or UniProt proteome ID (e.g., "UP000005640")
+    description: Organism name (e.g., "human", "Mus musculus", "ecoli") or UniProt proteome ID (e.g., "UP000005640"). For a sample of several organisms give them all in this one step, separated by commas ("Homo sapiens, Mus musculus"); they are written as one database
   - name: output
     type: string
     description: Output file path for the downloaded FASTA file

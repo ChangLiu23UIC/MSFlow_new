@@ -260,7 +260,7 @@ def test_upload_builds_the_workflow_from_the_spec(client):
                                     "state": "done", "detail": "Drew 2 steps, 1 link"}
     assert state["workflow"] == WORKFLOW
     assert state["build"] == {"ok": True, "summary": "Searches the raw files.", "problems": [],
-                              "calls": 4, "rejected": 1, "no_analyses": False}
+                              "calls": 4, "rejected": 1, "adjusted": [], "no_analyses": False}
     assert client.builds[0]["search"]["enzyme"] == "Trypsin/P"   # built from the spec just written
     assert [a["id"] for a in client.builds[0]["analyses"]] == ["differential", "volcano"]
 

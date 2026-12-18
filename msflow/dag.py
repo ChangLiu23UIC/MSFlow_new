@@ -65,6 +65,9 @@ Rules:
 - One node per kind of step, not one per file: a single node converts all the raw
   files, a single node searches all of them. Make two nodes of the same skill only
   when the spec runs an analysis separately (`run_per`).
+- A sample of several organisms still has ONE database and ONE search: a single
+  download-fasta node with all the organisms in `organism`, separated by commas. Never
+  one database or one search per organism.
 - Every node must be joined to the graph by at least one edge.
 - If no skill does a step exactly, use the closest one and say in the node's
   description what differs from the paper. If nothing is close, leave the step out.
@@ -363,6 +366,110 @@ def apply_search_settings(workflow: dict, spec: dict) -> None:
             node["parameters"] = {**kept, **settings}
 
 
+# Steps a dataset has one of. The model sometimes draws one per organism (a database and a
+# search each for human and mouse), which searches every file twice and leaves two result
+# tables that nothing can join.
+ONE_OF = ("download-pride-files", "download-fasta", "add-reverse-decoys", "raw-to-mzml", SEARCH_SKILL)
+_TITLES = {"download-pride-files": "Download the raw files", "download-fasta": "Download the sequence database",
+           "add-reverse-decoys": "Add decoys to the database", "raw-to-mzml": "Convert the raw files",
+           SEARCH_SKILL: "Database search"}
+_DATABASE = _NEEDED["a sequence database"]
+
+
+def _has_cycle(nodes: list[dict], edges: list[dict]) -> bool:
+    left, edges = {n["id"] for n in nodes}, list(edges)
+    while left:
+        free = {n for n in left if not any(e["target"] == n for e in edges)}
+        if not free:
+            return True
+        left -= free
+        edges = [e for e in edges if e["source"] not in free]
+    return False
+
+
+def _reaches(edges: list[dict], start: str, goal: str) -> bool:
+    seen, todo = set(), [start]
+    while todo:
+        here = todo.pop()
+        if here == goal:
+            return True
+        if here not in seen:
+            seen.add(here)
+            todo += [e["target"] for e in edges if e["source"] == here]
+    return False
+
+
+def tidy(workflow: dict, spec: dict, skills: dict[str, Skill]) -> list[str]:
+    """Put right, by code, what the model is known to draw wrong. Returns what was changed.
+
+    - Steps a dataset has one of (ONE_OF) are made one: the repeats are removed and their
+      edges moved to the one kept.
+    - The database step downloads the organisms the spec lists, all into one database.
+    - A database that reaches the search through a step that prepares it (decoys) does not
+      also feed the search directly.
+    - A merge-tables step left with one table to merge is taken out.
+    """
+    nodes, edges, notes = workflow.get("nodes") or [], workflow.get("edges") or [], []
+
+    for skill in ONE_OF:
+        same = [n for n in nodes if n.get("skill") == skill]
+        if len(same) < 2:
+            continue
+        keep, gone = same[0], {n["id"] for n in same[1:]}
+        moved = []
+        for e in edges:
+            a = keep["id"] if e["source"] in gone else e["source"]
+            b = keep["id"] if e["target"] in gone else e["target"]
+            if a != b and not any(m["source"] == a and m["target"] == b for m in moved):
+                moved.append({**e, "source": a, "target": b})
+        left = [n for n in nodes if n["id"] not in gone]
+        if _has_cycle(left, moved):       # the repeats were in a chain: not the mistake this is for
+            continue
+        nodes[:], edges[:] = left, moved
+        keep["title"] = _TITLES[skill]
+        keep["description"] = (f"One step for the whole dataset. The model drew {len(same)} "
+                               f"({', '.join([keep['id'], *sorted(gone)])}); they were made one.")
+        notes.append(f"{len(same)} {skill} steps were made one ('{keep['id']}')")
+
+    proteomes = [p for p in ((spec.get("database") or {}).get("proteomes") or []) if isinstance(p, dict) and p.get("organism")]
+    databases = [n for n in nodes if n.get("skill") == "download-fasta"]
+    if proteomes and len(databases) == 1 and (databases[0].get("parameters") or {}).get("source", "uniprot") == "uniprot":
+        node, organisms = databases[0], ", ".join(str(p["organism"]) for p in proteomes)
+        wanted = {"organism": organisms}
+        reviewed = {p.get("reviewed_only") for p in proteomes}
+        if len(reviewed) == 1 and isinstance(next(iter(reviewed)), bool):
+            wanted["reviewed_only"] = "true" if reviewed.pop() else "false"
+        parameters = node.get("parameters") or {}
+        if any(parameters.get(k) != v for k, v in wanted.items()):
+            node["parameters"] = {**parameters, **wanted}
+            notes.append(f"the database step downloads {organisms}, as the spec lists")
+        if len(proteomes) > 1:
+            node["title"] = f"Download the sequence database ({organisms})"
+
+    writes = {n["id"]: _extensions(skills[n["skill"]].outputs) if n.get("skill") in skills else set() for n in nodes}
+    for e in list(edges):
+        target = next((n for n in nodes if n["id"] == e["target"]), None)
+        if not target or target.get("skill") != SEARCH_SKILL or not writes.get(e["source"], set()) & _DATABASE:
+            continue
+        others = [x for x in edges if x["source"] == e["source"] and x is not e]
+        if any(writes.get(x["target"], set()) & _DATABASE and _reaches(edges, x["target"], e["target"]) for x in others):
+            edges.remove(e)
+            notes.append(f"the edge {e['source']} -> {e['target']} was removed: the database reaches the search through the step that prepares it")
+
+    for node in [n for n in nodes if n.get("skill") == "merge-tables"]:
+        feeding = [e for e in edges if e["target"] == node["id"]]
+        if len(feeding) != 1:
+            continue
+        source = feeding[0]["source"]
+        for e in [e for e in edges if e["source"] == node["id"]]:
+            if not any(x["source"] == source and x["target"] == e["target"] for x in edges):
+                edges.append({**e, "source": source})
+        edges[:] = [e for e in edges if node["id"] not in (e["source"], e["target"])]
+        nodes[:] = [n for n in nodes if n is not node]
+        notes.append(f"the merge step '{node['id']}' was taken out: it had one table to merge")
+    return notes
+
+
 def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
           on_change: Callable[[dict], None] | None = None) -> dict:
     """Have the model build the workflow for `spec`.
@@ -416,12 +523,15 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
             stopped = f"the model made {stuck} rejected calls in a row"
             break
 
+    adjusted = tidy(builder.workflow(), spec, skills)
     apply_search_settings(builder.workflow(), spec)
+    if on_change and adjusted:
+        on_change(builder.workflow())
     problems = builder.problems()
     if not builder.finished:
         problems = [stopped or f"not finished after {MAX_TURNS} replies"] + problems
     return {"ok": builder.finished, "workflow": builder.workflow(), "summary": summary,
-            "problems": problems, "calls": calls, "rejected": builder.rejected}
+            "problems": problems, "calls": calls, "rejected": builder.rejected, "adjusted": adjusted}
 
 
 def main() -> None:

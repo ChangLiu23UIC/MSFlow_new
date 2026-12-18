@@ -257,6 +257,37 @@ def download_file(url, output_path):
     return len(data)
 
 
+def combine(organisms, output_path, reviewed_only, include_isoforms):
+    """Download each organism's proteome and write them as one database, each entry once.
+
+    Returns (addresses, proteome ids, bytes written)."""
+    urls, ids, seen, size = [], [], set(), 0
+    with open(output_path, "w", encoding="utf-8", newline="\n") as out:
+        for n, organism in enumerate(organisms, 1):
+            url, proteome_id = resolve_uniprot_url(organism, reviewed_only=reviewed_only, include_isoforms=include_isoforms)
+            part = output_path.with_name(f"{output_path.name}.{n}.part")
+            download_file(url, str(part))
+            kept, keep = 0, False
+            with open(part, encoding="utf-8", errors="replace") as src:
+                for line in src:
+                    if line.startswith(">"):
+                        name = line[1:].split()[0] if line[1:].split() else line
+                        keep = name not in seen
+                        seen.add(name)
+                        kept += keep
+                    if keep and line.strip():
+                        out.write(line.rstrip("\r\n") + "\n")
+            part.unlink()
+            if not kept:
+                print(f"Error: no sequences came back for '{organism}'.")
+                sys.exit(1)
+            print(f"{organism}: {kept} sequences ({proteome_id})")
+            urls.append(url)
+            ids.append(proteome_id)
+    size = output_path.stat().st_size
+    return " ; ".join(urls), ", ".join(ids), size
+
+
 def validate_fasta(file_path):
     """
     Validate that a file is in FASTA format.
@@ -378,7 +409,7 @@ def main():
     )
     parser.add_argument(
         "--organism",
-        help="Organism name (e.g., human, mouse, yeast) or proteome/taxonomy ID",
+        help="Organism name (e.g., human, mouse, yeast) or proteome/taxonomy ID. Several, separated by commas, make one database (UniProt only)",
     )
     parser.add_argument(
         "--output",
@@ -422,7 +453,11 @@ def main():
 
     # Resolve download URL
     proteome_id = None
-    if args.source == "uniprot":
+    organisms = [o.strip() for o in re.split(r"[,;]", args.organism or "") if o.strip()]
+    several = args.source == "uniprot" and len(organisms) > 1     # one database of all of them
+    if several:
+        url = ""
+    elif args.source == "uniprot":
         url, proteome_id = resolve_uniprot_url(
             args.organism,
             reviewed_only=args.reviewed_only,
@@ -441,7 +476,10 @@ def main():
     print(f"Output: {args.output}")
     print()
 
-    file_size = download_file(url, str(output_path))
+    if several:
+        url, proteome_id, file_size = combine(organisms, output_path, args.reviewed_only, args.include_isoforms)
+    else:
+        file_size = download_file(url, str(output_path))
     print(f"\nDownload complete: {file_size / (1024 * 1024):.2f} MB")
 
     # Validate

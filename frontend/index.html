@@ -359,9 +359,11 @@ function detail(wf) {
 function notice(state) {
   const b = state.build, step = state.steps.find(s => s.key === 'build'), el = $('notice');
   const gap = b && b.no_analyses ? ' No analyses were found in the paper, so the graph stops where they would begin. Add them under <code>analyses</code> in the Spec tab, then rebuild.' : '';
+  // What code changed in the model's graph. The model's own summary describes the graph before that, so it is not shown with it.
+  const fixed = b && b.adjusted && b.adjusted.length ? `The model's graph was put right by code: ${esc(b.adjusted.join('; '))}.` : '';
   let cls = '', html = 'The workflow is drawn here once the search settings arrive.';
   if (step.state === 'running') html = `Building the workflow: ${esc(step.detail)}. This takes a minute or two.`;
-  else if (b && b.ok) { cls = ' good'; html = `<strong>${esc(step.detail)}.</strong> ${esc(b.summary)}${gap} Click a step to see its parameters.`; }
+  else if (b && b.ok) { cls = ' good'; html = `<strong>${esc(step.detail)}.</strong> ${fixed || esc(b.summary)}${gap} Click a step to see its parameters.`; }
   else if (b) { cls = ' bad'; html = `<strong>The workflow is not finished.</strong> What is drawn is as far as the model got (${b.calls} tool calls, ${b.rejected} rejected).${gap}<ul>${b.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; }
   else if (state.status === 'failed') html = 'The workflow was not built because an earlier step failed. Fix that step, or edit the spec and press Rebuild workflow.';
   const run = state.run;
