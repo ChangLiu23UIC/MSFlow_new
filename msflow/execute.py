@@ -17,6 +17,7 @@ and the run carries on from there.
 from __future__ import annotations
 
 import fnmatch
+import json
 import os
 import re
 import subprocess
@@ -37,6 +38,7 @@ _SIDE_FILE = re.compile(r"log|summary|stats|report", re.I)
 _GENERIC = {"input", "inputs", "file", "path", "dir", "data", "results", "db", "output"}
 _TRUE = {"true", "yes", "1", "on"}
 LOG, COMMAND = "_step.log", "_command.txt"
+DONE = "_done.json"   # written when a step finishes: its command and the input files it read
 LOG_LINES = 40
 
 
@@ -148,8 +150,16 @@ def _files(folder: Path) -> list[Path]:
     working files (a search engine leaves hundreds) and is not passed on."""
     if not folder.is_dir():
         return []
-    return sorted(p for p in folder.rglob("*") if p.is_file() and p.name not in (LOG, COMMAND)
+    return sorted(p for p in folder.rglob("*") if p.is_file() and p.name not in (LOG, COMMAND, DONE)
                   and not any(part.startswith("_") for part in p.relative_to(folder).parts[:-1]))
+
+
+def _earlier(folder: Path):
+    """What the step's last finished run recorded, or None."""
+    try:
+        return json.loads((folder / DONE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def _output_name(node_id: str, skill: Skill, name: str, value, main: bool) -> str:
@@ -305,6 +315,17 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
             tell(step_id, state="failed", wiring=notes, detail=problem + hint)
             continue
         text = subprocess.list2cmdline(cmd)
+        # A step that finished earlier with this command and these input files is not run again:
+        # a run started again after a failure (a download that dropped, say) carries on from there.
+        stamp = {"command": text, "inputs": sorted([rel(p), p.stat().st_size, p.stat().st_mtime_ns] for _, p in fed if p.is_file())}
+        there = _files(folder)
+        if there and _earlier(folder) == stamp:
+            log = (folder / LOG).read_text(encoding="utf-8", errors="replace") if (folder / LOG).is_file() else ""
+            tell(step_id, state="done", command=text, wiring=notes, files=[rel(p) for p in there],
+                 log="\n".join(log.splitlines()[-LOG_LINES:]),
+                 detail="Not run again: it finished earlier with the same command and the same input files.")
+            continue
+        (folder / DONE).unlink(missing_ok=True)
         (folder / COMMAND).write_text(text + "\n", encoding="utf-8")
         tell(step_id, state="running", command=text, wiring=notes, detail="Running")
         started = time.time()
@@ -334,6 +355,7 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
         elif not wrote:
             tell(step_id, state="failed", seconds=seconds, log=tail, detail="The script finished but wrote no files.")
         else:
+            (folder / DONE).write_text(json.dumps(stamp), encoding="utf-8")
             tell(step_id, state="done", seconds=seconds, log=tail, files=wrote,
                  detail=f"Wrote {len(wrote)} file{'' if len(wrote) == 1 else 's'} in {seconds:g} s")
 

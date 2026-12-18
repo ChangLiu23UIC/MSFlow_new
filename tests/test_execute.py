@@ -263,3 +263,27 @@ def test_tools_endpoint_says_what_was_found(client):
     assert tools["exists"] and tools["settings"] == {"threads": 2}
     assert tools["programs"]["msconvert"] == {"path": "X:/nowhere/msconvert.exe", "found": False}
     assert tools["programs"]["python"]["found"]            # blank means the Python running MSFlow
+
+
+def test_a_second_run_does_not_repeat_the_steps_that_finished(lib, tmp_path):
+    nodes = lambda rows: [node("table", "make-table", rows=rows), node("twice", "double"), node("bad", "broken")]   # noqa: E731
+    edges = [("table", "twice"), ("table", "bad")]
+    first = go(lib, tmp_path, nodes("3"), edges)
+    assert first["steps"]["twice"]["state"] == "done" and first["steps"]["bad"]["state"] == "failed"
+    written = (tmp_path / "run" / "01_table" / "table.csv").stat().st_mtime_ns
+
+    again = go(lib, tmp_path, nodes("3"), edges)
+    for step in ("table", "twice"):
+        assert again["steps"][step]["state"] == "done" and again["steps"][step]["detail"].startswith("Not run again")
+        assert again["steps"][step]["files"] == first["steps"][step]["files"]
+    assert (tmp_path / "run" / "01_table" / "table.csv").stat().st_mtime_ns == written
+    assert again["steps"]["bad"]["detail"].startswith("The script failed")       # a failed step is tried again
+    assert again["steps"]["twice"]["files"] == ["02_twice/twice_doubled.csv"]    # the marker is not passed on as a result
+
+    changed = go(lib, tmp_path, nodes("5"), edges)                               # a new setting runs the step, and what reads it
+    assert changed["steps"]["table"]["detail"].startswith("Wrote") and changed["steps"]["twice"]["detail"].startswith("Wrote")
+    assert len((tmp_path / "run" / "02_twice" / "twice_doubled.csv").read_text().split()) == 12
+
+    (tmp_path / "run" / "02_twice" / "twice_doubled.csv").unlink()               # its result was deleted: run it again
+    gone = go(lib, tmp_path, nodes("5"), edges)
+    assert gone["steps"]["table"]["detail"].startswith("Not run again") and gone["steps"]["twice"]["detail"].startswith("Wrote")
