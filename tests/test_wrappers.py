@@ -158,3 +158,94 @@ def test_search_step_is_wired_from_download_and_database(tmp_path):
     assert not problem
     assert f"--mzml_input={raw}" in cmd and f"--fasta_db={fasta}" in cmd and f"--output_dir={tmp_path / '03_search'}" in cmd
     assert "--quantification=tmt10" in cmd and "--variable_mods=Oxidation (M),Phospho (STY)" in cmd
+
+
+class _Reply:
+    """A reply that gives `data` and then ends, as a dropped connection does."""
+
+    def __init__(self, data, status):
+        self.data, self.status = data, status
+
+    def read(self, n):
+        block, self.data = self.data[:n], self.data[n:]
+        return block
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _server(monkeypatch, content, plan):
+    """Stand in for PRIDE. `plan` yields, per connection, how many bytes it gives before it drops, or an error to raise."""
+    calls, steps = [], iter(plan)
+    def opener(request, timeout=0):
+        start = int((request.get_header("Range") or "bytes=0-")[6:-1])
+        calls.append(start)
+        step = next(steps)
+        if isinstance(step, Exception):
+            raise step
+        return _Reply(content[start:start + step], 206 if start else 200)
+    monkeypatch.setattr(pride, "_open", opener)
+    monkeypatch.setattr(pride.time, "sleep", lambda s: None)
+    return calls
+
+
+URL = "https://ftp.pride.ebi.ac.uk/pride/data/archive/2024/01/PXD000001/a.raw"
+
+
+def test_pride_download_carries_on_for_as_long_as_each_try_adds_something(monkeypatch, tmp_path):
+    content = bytes(range(100))
+    drop = ConnectionResetError("closed")
+    calls = _server(monkeypatch, content, [30, drop, 30, drop, drop, 30, 30])   # seven connections, more than three
+    log = []
+    assert pride.download(URL, tmp_path / "a.raw", 100, log.append) is True
+    assert (tmp_path / "a.raw").read_bytes() == content and not (tmp_path / "a.raw.part").exists()
+    assert calls == [0, 30, 30, 60, 60, 60, 90]            # each one asks for the rest only
+
+
+def test_pride_download_gives_up_after_tries_that_add_nothing(monkeypatch, tmp_path):
+    calls = _server(monkeypatch, b"x" * 100, [30] + [ConnectionResetError("closed")] * 50)
+    log = []
+    assert pride.download(URL, tmp_path / "a.raw", 100, log.append) is False
+    assert len(calls) == 1 + pride.EMPTY_TRIES
+    assert (tmp_path / "a.raw.part").stat().st_size == 30  # kept for the next run
+    assert "nothing new" in log[-1]
+
+
+def test_pride_download_finishes_a_part_file_that_is_already_whole(monkeypatch, tmp_path):
+    calls = _server(monkeypatch, b"x" * 100, [])
+    (tmp_path / "a.raw.part").write_bytes(b"x" * 100)
+    assert pride.download(URL, tmp_path / "a.raw", 100, print) is True and calls == []
+    assert (tmp_path / "a.raw").stat().st_size == 100
+
+
+def test_pride_goes_round_the_failed_files_once_more(monkeypatch, tmp_path):
+    seen = []
+    def download(url, target, size, log):
+        seen.append(target.name)
+        if seen.count(target.name) == 2 or target.name == "a.raw":
+            target.write_bytes(b"x")
+            return True
+        return False
+    monkeypatch.setattr(pride, "download", download)
+    monkeypatch.setattr(pride.time, "sleep", lambda s: None)
+    rows = [{"name": n, "bytes": 1, "url": URL, "status": ""} for n in ("a.raw", "b.raw", "c.raw")]
+    (tmp_path / "c.raw").write_bytes(b"x")
+    assert pride.fetch_all(rows, tmp_path, lambda text: None) == 0
+    assert seen == ["a.raw", "b.raw", "b.raw"]
+    assert [r["status"] for r in rows] == ["downloaded", "downloaded", "already there"]
+
+
+def test_search_counts_each_peptide_and_protein_once_over_the_samples(tmp_path):
+    work, out = tmp_path / "results", tmp_path / "out"
+    out.mkdir()
+    for sample, peptides, proteins in (("s1", ["AAK", "CCK"], ["P1", "P2"]), ("s2", ["AAK", "DDK"], ["P1", "P3"])):
+        (work / sample).mkdir(parents=True)
+        (work / sample / "psm.tsv").write_text("Spectrum\tPeptide\n" + "".join(f"{sample}.{n}\t{p}\n" for n, p in enumerate(peptides * 2)), encoding="utf-8")
+        (work / sample / "peptide.tsv").write_text("Peptide\tProtein ID\n" + "".join(f"{p}\tP1\n" for p in peptides), encoding="utf-8")
+        (work / sample / "protein.tsv").write_text("Protein\tProtein ID\tGene\tTotal Spectral Count\n" + "".join(f"sp|{p}|X\t{p}\tG\t3\n" for p in proteins), encoding="utf-8")
+    counts = search.gather(work, out, "lfq", [])
+    assert counts == {"psm": 8, "peptide": 3, "protein": 3}
+    assert len((out / "peptides.tsv").read_text(encoding="utf-8").splitlines()) == 5     # the table still has every row

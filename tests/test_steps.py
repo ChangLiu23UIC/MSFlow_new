@@ -421,3 +421,20 @@ def test_modifications_the_model_misread_are_put_right_from_the_other_sources():
 def test_modifications_that_agree_are_left_alone():
     param = RECORD["parameters"]["modifications"]
     assert spec.correct_modifications(param) == (param, [])
+
+
+def test_ubiquitin_named_in_the_protocol_is_searched_as_glygly_on_lysine():
+    param = {   # what Paper_model returned for PXD044261
+        "effective_value": {"fixed": [{"name": "Carbamidomethyl", "unimod": "UNIMOD:4", "site": "C", "position": "Anywhere"}],
+                            "variable": [{"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}]},
+        "evidence": "Cys carbamidomethylation was set as static, and Ub, Met oxidation and N-terminal acetylation as variable modifications.",
+        "source": {"fixed": "protocol", "variable": "protocol"},
+    }
+    s = spec.build("T", "p.pdf", "", "PXD044261", {"parameters": {"modifications": param}})
+    assert {"name": "GlyGly", "unimod": "UNIMOD:121", "site": "K"} in s["search"]["variable_modifications"]
+    for text in ("variable: ubiquitylation (K)", "diGly remnant on lysine", "GlyGly (K)", "K-GG"):
+        changed, _ = spec.correct_modifications({**param, "evidence": text})
+        assert "GlyGly" in [m["name"] for m in changed["effective_value"]["variable"]], text
+    for text in ("the subunit was variable", "tubes were rubbed", "Oxidation (M)"):
+        changed, _ = spec.correct_modifications({**param, "evidence": text})
+        assert "GlyGly" not in [m["name"] for m in changed["effective_value"]["variable"]], text

@@ -4,6 +4,7 @@
 import argparse
 import csv
 import fnmatch
+import http.client
 import json
 import re
 import sys
@@ -66,11 +67,26 @@ def https_address(entry):
     return ""
 
 
+WAITS = (5, 30, 120)   # seconds to wait after a try that added nothing; the last is used from then on
+EMPTY_TRIES = 10       # tries in a row that add nothing before a file is given up
+
+
 def download(url, target, size, log):
-    """Download to target, carrying on from a part file if one is there. Three tries."""
+    """Download to target, carrying on from a part file if one is there.
+
+    PRIDE often closes a connection partway through a large file. Each try asks only for
+    the rest, and a try that added something does not count against the file: it is given
+    up only after EMPTY_TRIES tries in a row that added nothing. The part file is kept."""
     part = target.with_name(target.name + ".part")
-    for attempt in range(3):
+    empty = 0
+    while empty < EMPTY_TRIES:
         have = part.stat().st_size if part.exists() else 0
+        if size and have > size:
+            part.unlink()
+            have = 0
+        if size and have == size:
+            part.replace(target)
+            return True
         request = urllib.request.Request(url, headers={**HEADERS, "Accept": "*/*", **({"Range": f"bytes={have}-"} if have else {})})
         try:
             check_url(url)
@@ -91,10 +107,44 @@ def download(url, target, size, log):
                 raise OSError(f"got {part.stat().st_size} bytes, expected {size}")
             part.replace(target)
             return True
-        except (OSError, urllib.error.URLError) as e:
-            log(f"  try {attempt + 1} failed for {target.name}: {e}")
-            time.sleep(5)
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as e:
+            now = part.stat().st_size if part.exists() else 0
+            if now > have:
+                empty = 0
+                log(f"  {target.name}: the connection dropped at {now / 1e6:,.0f} of {size / 1e6:,.0f} MB ({e}). Carrying on from there.")
+                time.sleep(2)
+            else:
+                empty += 1
+                log(f"  {target.name}: a try added nothing new ({empty} of {EMPTY_TRIES}): {e}")
+                if empty < EMPTY_TRIES:
+                    time.sleep(WAITS[min(empty, len(WAITS)) - 1])
     return False
+
+
+def fetch_all(chosen, out, log):
+    """Download every chosen file, then go round the ones that failed once more. Returns how many are still missing."""
+    def one_round(rows, label):
+        missing = []
+        for n, r in enumerate(rows, 1):
+            target = out / r["name"]
+            if target.exists() and (not r["bytes"] or target.stat().st_size == r["bytes"]):
+                r["status"] = "already there"
+                log(f"[{label}{n}/{len(rows)}] {r['name']}: already there")
+                continue
+            log(f"[{label}{n}/{len(rows)}] {r['name']} ({r['bytes'] / 1e6:,.0f} MB)")
+            if download(r["url"], target, r["bytes"], log):
+                r["status"] = "downloaded"
+            else:
+                r["status"] = "failed"
+                missing.append(r)
+        return missing
+
+    missing = one_round(chosen, "")
+    if missing:
+        log(f"{len(missing)} file{'' if len(missing) == 1 else 's'} failed. Waiting a minute, then going round {'it' if len(missing) == 1 else 'them'} once more.")
+        time.sleep(60)
+        missing = one_round(missing, "again ")
+    return len(missing)
 
 
 def main():
@@ -169,19 +219,7 @@ def main():
         log(f"Error: that is more than the limit of {max_gb:g} GB. Raise max_total_gb, or narrow it with file_pattern or max_files.")
         finish(1)
 
-    failed = 0
-    for n, r in enumerate(chosen, 1):
-        target = out / r["name"]
-        if target.exists() and (not r["bytes"] or target.stat().st_size == r["bytes"]):
-            r["status"] = "already there"
-            log(f"[{n}/{len(chosen)}] {r['name']}: already there")
-            continue
-        log(f"[{n}/{len(chosen)}] {r['name']} ({r['bytes'] / 1e6:,.0f} MB)")
-        if download(r["url"], target, r["bytes"], log):
-            r["status"] = "downloaded"
-        else:
-            r["status"] = "failed"
-            failed += 1
+    failed = fetch_all(chosen, out, log)
     log(f"Done: {len(chosen) - failed} of {len(chosen)} files are in {out}")
     finish(1 if failed else 0)
 

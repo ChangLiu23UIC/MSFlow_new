@@ -78,6 +78,9 @@ _NAMED = [
      {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}),
     (re.compile(r"\bn-?term(inal)?\s+(protein\s+)?acetyl|\bacetyl(ation)?\s*\(?\s*(of\s+)?(the\s+)?(protein\s+)?n-?term", re.I),
      {"name": "Acetyl", "unimod": "UNIMOD:1", "position": "Protein N-term"}),
+    # Ubiquitin leaves two glycines on a lysine after trypsin. "Ub" counts only as written, not inside a word.
+    (re.compile(r"(?-i:\bUb\b)|\bubiquit(in|yl)|\bgly-?gly\b|\bdi-?gly\b|\bk-(ε-|epsilon-)?gg\b", re.I),
+     {"name": "GlyGly", "unimod": "UNIMOD:121", "site": "K", "position": "Anywhere"}),
 ]
 
 

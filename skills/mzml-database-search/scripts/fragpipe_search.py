@@ -283,7 +283,8 @@ def gather(work, out, kind, notes):
         found = sorted(work.rglob(name))
         if not found:
             continue
-        header, total = None, 0
+        # A peptide or protein seen in several samples has a row in each sample's table: count it once.
+        header, total, key, seen = None, 0, None, set()
         with open(out / target, "w", encoding="utf-8", newline="") as dst:
             writer = csv.writer(dst, delimiter="\t")
             for path in found:
@@ -292,12 +293,16 @@ def gather(work, out, kind, notes):
                 if header is None:
                     header = head
                     writer.writerow((["Experiment"] if several else []) + head)
+                    if name != "psm.tsv":
+                        key = next((head.index(h) for h in ("Peptide", "Protein ID", "Protein") if h in head), None)
                 if head != header:
                     continue
                 for row in rows:
                     writer.writerow(([path.parent.name] if several else []) + row)
+                    if key is not None and len(row) > key:
+                        seen.add(row[key])
                 total += len(rows)
-        counts[name.split(".")[0]] = total
+        counts[name.split(".")[0]] = total if key is None else len(seen)
 
     matrix = out / "protein_matrix.csv"
     tmt = next(iter(sorted(work.rglob("abundance_protein_MD.tsv"))), None) or next(iter(sorted(work.rglob("abundance_protein_*.tsv"))), None)
