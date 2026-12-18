@@ -85,6 +85,7 @@ _KEYWORDS = re.compile(
     r"enrich|gene ontology|kegg|reactome|venn|significan|differential|replicate|contaminant", re.I)
 _CAPTION = re.compile(r"^\s*(fig(ure)?\.?|table)\s*\w+", re.I)
 _FIGURE = re.compile(r"^(fig(?:ure)?\.?\s*\d+)\b[.:|]?\s*(.*)$", re.I)
+_PANEL_LINE = re.compile(r"^\(\s*[A-Za-z](\s*(and|to|,|-|–|—)\s*[A-Za-z])*\s*\)\s+\S")   # "(A) ", "(B and C) ", "(D–F) "
 _IMAGE = re.compile(r"^!\[[^\]]*\]\([^)]*\)\s*$")
 _END = re.compile(r"^(references|bibliography|literature cited)\b", re.I)
 
@@ -242,13 +243,24 @@ def captions(markdown: str) -> list[str]:
 def figures(markdown: str) -> list[tuple[str, str]]:
     """(label, legend) of each numbered figure, e.g. ("Fig. 3", "Generation of ... a The volcano plot ...")."""
     found: dict[str, tuple[str, str]] = {}
-    for line in captions(markdown):
-        m = _FIGURE.match(line)
-        if not m or len(m.group(2)) < 40:              # a mention in running text, not a legend
+    lines = [" ".join(line.split()) for line in _body(markdown).splitlines()]
+    for at, line in enumerate(lines):
+        m = _FIGURE.match(line) if _CAPTION.match(line) else None
+        if not m:
+            continue
+        legend = m.group(2)
+        # Some journals (Cell Press) put only the figure's title on the caption line and each
+        # panel's text in a paragraph of its own under it: "(A) ...", "(B and C) ...", "(D–F) ...".
+        for later in lines[at + 1:]:
+            if later and not _PANEL_LINE.match(later):
+                break
+            if later:
+                legend += " " + later
+        if len(legend) < 40:                           # a mention in running text, not a legend
             continue
         number = re.search(r"\d+", m.group(1)).group(0)
-        if len(m.group(2)) > len(found.get(number, ("", ""))[1]):
-            found[number] = (f"Fig. {number}", m.group(2))
+        if len(legend) > len(found.get(number, ("", ""))[1]):
+            found[number] = (f"Fig. {number}", legend)
     return [found[n] for n in sorted(found, key=int)][:MAX_FIGURES]
 
 

@@ -151,3 +151,18 @@ def test_conditions_and_comparisons_need_an_analysis_that_uses_them():
     found = {**design, "analyses": [{"id": "differential", "type": "differential_abundance"}], "dropped": []}
     analyses.drop_unused_design(found)
     assert found["conditions"] and found["comparisons"] and not found["dropped"]
+
+
+def test_a_legend_whose_panels_are_on_their_own_lines_is_read_whole():
+    # Cell Press: the caption line is only the figure's title; each panel's text follows as a paragraph of its own.
+    text = ("![](images/x.jpg)  \nFigure 4. The autophagic intake of the polyQ is a p62-mediated process\n\n"
+            "(A) Experiment workflow: vesicles extracted from co-transfected HEK293.\n\n"
+            "(B and C) Fluorescence vesicle sorting.\n\n"
+            "(D–F) Label-free quantitative mass spectrometry analyses of the sorted vesicles.\n\n"
+            "of the vesicle interior volume, indicating inefficient uptake (Figures 3D–3G).\n\n"
+            "(G) is not part of the legend: the running text came between.\n\n"
+            "Figure 5. Short title\n(A) Volcano plot of the proteins quantified in both conditions.\n")
+    found = dict(analyses.figures(text))
+    assert found["Fig. 4"].startswith("The autophagic intake") and "(B and C) Fluorescence" in found["Fig. 4"]
+    assert found["Fig. 4"].endswith("mass spectrometry analyses of the sorted vesicles.")
+    assert found["Fig. 5"] == "Short title (A) Volcano plot of the proteins quantified in both conditions."
