@@ -438,3 +438,15 @@ def test_ubiquitin_named_in_the_protocol_is_searched_as_glygly_on_lysine():
     for text in ("the subunit was variable", "tubes were rubbed", "Oxidation (M)"):
         changed, _ = spec.correct_modifications({**param, "evidence": text})
         assert "GlyGly" not in [m["name"] for m in changed["effective_value"]["variable"]], text
+
+
+def test_the_journal_name_printed_above_the_title_is_not_the_title():
+    # Cell Press papers: the journal's name is the first heading, then the title, on the cover page and again on the article.
+    head = lambda text, page: Block("text", text, 1, page)   # noqa: E731
+    doc = Document(blocks=[head("Molecular Cell", 0), head("Autophagy preferentially degrades non-fibrillar polyQ aggregates", 0),
+                           Block("text", "Highlights", 2, 0), head("Autophagy preferentially degrades non-fibrillar polyQ aggregates", 1)])
+    assert doc.title == "Autophagy preferentially degrades non-fibrillar polyQ aggregates"
+    doc = Document(blocks=[head("Cell Reports", 0), head("A protein complex that senses heat <sup>†</sup>", 0)])
+    assert doc.title == "A protein complex that senses heat"
+    assert Document(blocks=[head("Proteome dynamics", 0), head("STAR Methods", 9)]).title == "Proteome dynamics"   # a short title stays
+    assert Document(blocks=[head("A Paper Title", 0)]).title == "A Paper Title" and Document().title is None

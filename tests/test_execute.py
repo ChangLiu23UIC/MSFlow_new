@@ -287,3 +287,12 @@ def test_a_second_run_does_not_repeat_the_steps_that_finished(lib, tmp_path):
     (tmp_path / "run" / "02_twice" / "twice_doubled.csv").unlink()               # its result was deleted: run it again
     gone = go(lib, tmp_path, nodes("5"), edges)
     assert gone["steps"]["table"]["detail"].startswith("Not run again") and gone["steps"]["twice"]["detail"].startswith("Wrote")
+
+
+def test_a_run_folder_given_as_a_relative_path_still_gets_each_steps_files(lib, tmp_path, monkeypatch):
+    # A step runs inside its own folder, so a relative output path would land in a folder nested under it.
+    monkeypatch.chdir(tmp_path)
+    workflow = {"nodes": [node("table", "make-table"), node("twice", "double")], "edges": [{"source": "table", "target": "twice"}]}
+    final = execute.run(workflow, skills.load(lib), lib, Path("run"), TOOLS)
+    assert final["status"] == "done" and final["steps"]["twice"]["files"] == ["02_twice/twice_doubled.csv"]
+    assert sorted(p.name for p in (tmp_path / "run" / "01_table").iterdir() if not p.name.startswith("_")) == ["table.csv"]

@@ -102,11 +102,24 @@ class Document:
 
     @property
     def title(self) -> str | None:
-        for b in self.blocks:
-            if b.type == "text" and b.level == 1 and b.text.strip():
-                # Footnote marks ("Mechanisms <sup>†</sup>") are not part of the title.
-                return re.sub(r"\s*<sup>.*?</sup>", "", b.text).strip()
-        return None
+        """The paper's title: the first top-level heading, unless that is the journal's name.
+
+        Some journals (Cell Press) print their name as the first heading, with the title under
+        it and again on the article's first page. So among the headings of the first two pages,
+        one that is printed twice is the title; failing that, a short first heading (three
+        words or fewer) gives way to a longer one after it."""
+        # Footnote marks ("Mechanisms <sup>†</sup>") are not part of the title.
+        heads = [re.sub(r"\s*<sup>.*?</sup>", "", b.text).strip() for b in self.blocks
+                 if b.type == "text" and b.level == 1 and b.text.strip() and b.page <= 1]
+        if not heads:
+            return next((re.sub(r"\s*<sup>.*?</sup>", "", b.text).strip() for b in self.blocks
+                         if b.type == "text" and b.level == 1 and b.text.strip()), None)
+        twice = next((h for h in heads if heads.count(h) > 1), None)
+        if twice:
+            return twice
+        if len(heads[0].split()) <= 3:
+            return next((h for h in heads[1:] if len(h.split()) >= 4), heads[0])
+        return heads[0]
 
     def section(self, *names: str) -> str:
         """Text under the first heading matching any of `names`, up to the next heading."""

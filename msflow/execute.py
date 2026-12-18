@@ -258,7 +258,7 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
                     "detail", "folder", "command", "wiring": [str], "files": [str], "log", "seconds"}}}
     """
     stop = stop or threading.Event()
-    run_dir = Path(run_dir)
+    run_dir = Path(run_dir).resolve()   # each step runs inside its own folder, so the paths it is given must not be relative
     supplied = run_dir / "inputs"
     supplied.mkdir(parents=True, exist_ok=True)
     nodes = {n["id"]: n for n in workflow["nodes"]}
