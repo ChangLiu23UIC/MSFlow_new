@@ -192,6 +192,15 @@ def _pick(name: str, value, skill: Skill, others: list[str], fed: list[tuple[Ski
     return [p for _, p in sorted(scored, key=lambda x: (-x[0], str(x[1])))]
 
 
+def _step_of(path: Path, run_dir: Path) -> str:
+    """The step folder a fed file is in. A file put in `inputs/` by hand stands for itself."""
+    try:
+        parts = path.relative_to(run_dir).parts
+    except ValueError:
+        return str(path)
+    return str(path) if len(parts) < 2 or parts[0] == "inputs" else parts[0]
+
+
 def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tuple[Skill | None, Path]],
             python: str) -> tuple[list[str] | None, list[str], str]:
     """The command for one step. Returns (command, notes on what was wired where, problem)."""
@@ -217,6 +226,15 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
                 if skill.parameter(name).required or name == inputs[0]:
                     return None, notes, (f"No file to give to '{name}'. It reads {', '.join(skill.inputs) or 'a file'}, "
                                          "and no step that feeds this one wrote one.")
+                continue
+            if name == "inputs" and flag in script.lists:   # a step that reads many tables: the best one from each step that feeds it
+                by_step = {}
+                for path in best:
+                    by_step.setdefault(_step_of(path, folder.parent), path)
+                value = [by_step[k] for k in sorted(by_step)]
+                used.update(value)
+                notes.append(f"{name} = {', '.join('/'.join(v.parts[-2:]) for v in value)}")
+                args += [flag, *map(str, value)]
                 continue
             first = next((p for p in best if p not in used), best[0])   # two inputs never share a file if they can help it
             used.add(first)

@@ -296,3 +296,16 @@ def test_a_run_folder_given_as_a_relative_path_still_gets_each_steps_files(lib, 
     final = execute.run(workflow, skills.load(lib), lib, Path("run"), TOOLS)
     assert final["status"] == "done" and final["steps"]["twice"]["files"] == ["02_twice/twice_doubled.csv"]
     assert sorted(p.name for p in (tmp_path / "run" / "01_table").iterdir() if not p.name.startswith("_")) == ["table.csv"]
+
+
+def test_a_step_that_reads_many_tables_gets_one_from_each_step_that_feeds_it(lib, tmp_path):
+    skill(lib, "gather", ["*.csv"], ["gathered.txt"], ["inputs*", "output*"], """
+        import argparse, pathlib
+        p = argparse.ArgumentParser(); p.add_argument("--inputs", nargs="+", required=True); p.add_argument("--output", required=True)
+        a = p.parse_args(); pathlib.Path(a.output).write_text(" ".join(pathlib.Path(i).name for i in a.inputs))
+    """)
+    final = go(lib, tmp_path, [node("one", "make-table"), node("two", "make-table"), node("all", "gather", inputs="one,two")],
+               [("one", "all"), ("two", "all")])
+    assert final["status"] == "done", final["steps"]["all"]
+    assert (tmp_path / "run" / "03_all" / "gathered.txt").read_text() == "one.csv two.csv"
+    assert final["steps"]["all"]["wiring"] == ["inputs = 01_one/one.csv, 02_two/two.csv"]

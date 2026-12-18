@@ -268,3 +268,20 @@ def test_several_organisms_make_one_database(monkeypatch, tmp_path, capsys):
     assert out.read_text(encoding="utf-8").count(">") == 3            # the entry both have is kept once
     assert [p.name for p in tmp_path.glob("*.fasta")] == ["db.fasta"]  # no part files left to be read as databases
     assert "Homo sapiens: 2" in capsys.readouterr().out
+
+
+def test_merge_tables_joins_on_the_key_and_keeps_each_tables_numbers(tmp_path):
+    (tmp_path / "a.csv").write_text("Protein,Gene,s1\nP1,G1,10\nP2,G2,20\n", encoding="utf-8")
+    (tmp_path / "b.tsv").write_text("Protein\tGene\ts1\ts9\nP2\tG2\t5\t1\nP3\tG3\t7\t2\n", encoding="utf-8")
+    script = str(SKILLS / "merge-tables/scripts/merge_tables.py")
+    done = subprocess.run([sys.executable, script, "--inputs", str(tmp_path / "a.csv"), str(tmp_path / "b.tsv"),
+                           "--output", str(tmp_path / "m.csv")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = (tmp_path / "m.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "Protein,Gene,s1_x,s1_y,s9"
+    assert lines[1:] == ["P1,G1,10.0,,", "P2,G2,20.0,5.0,1.0", "P3,G3,,7.0,2.0"]
+    done = subprocess.run([sys.executable, script, "--inputs", str(tmp_path / "a.csv"), str(tmp_path / "b.tsv"),
+                           "--output", str(tmp_path / "m.csv"), "--on", "Accession"], capture_output=True, text=True)
+    assert done.returncode != 0 and "no column 'Accession'" in done.stderr
+    found = skills.load(SKILLS)
+    assert found["merge-tables"].runnable and execute.script_for(SKILLS / "merge-tables").flag("inputs") == "--inputs"
