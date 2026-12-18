@@ -63,7 +63,7 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
      conversion and two label-free searches ran. Against the authors' three MaxQuant tables,
      by lead gene: 90% of theirs found in the human experiment, 89% and 87% in the two mouse
      ones; rank correlation of LFQ intensities 0.81 to 0.89 per sample; p62 enrichment
-     reproduced. The run stopped at `merge-tables` (no script), so the differential test,
+     reproduced. The run stopped at `merge-tables` (no script then), so the differential test,
      volcano and heatmap did not run. What went wrong:
      - The download needed four passes: PRIDE dropped connections and three tries per file
        were not enough. Each pass repeated the FASTA and decoy steps that had finished.
@@ -75,11 +75,31 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
        show the mass spectrometry data. The title was read as the journal's name.
      - `search_summary.txt` gives protein and peptide counts added up over the samples
        (46,396 proteins where the matrix has 4,925).
+   - Fixed on 2026-12-18, from that test: the download carries on through dropped
+     connections; a run started again skips the steps that finished; several species get
+     one combined database and one search, by code (`dag.tidy`); `merge-tables` has a
+     script; ubiquitin in the protocol text adds GlyGly (K); the summary counts each
+     protein once; the journal's name is not taken as the title; a figure legend includes
+     the panel paragraphs under its title line (not yet reread by the model).
+   - Rerun on 2026-12-18 with the corrected graph (raw files reused; the graph was the
+     model's from the first run, put through `dag.tidy` by hand, as the model services
+     were off): download, combined human and mouse database (75,386 entries with decoys),
+     conversion and one search ran, 7,254 proteins, 80 PSMs with GlyGly on lysine. It
+     stopped at the differential test, which was given condition names where it needs
+     sample names. **The combined database reproduces this paper less well than a search
+     per species.** By gene, whatever the species, 89 to 90% of the authors' lead genes
+     are still found. But in each sample about a third of the proteins are assigned to
+     the other species (1,283 mouse proteins in the human cells), so counting only the
+     right species it is 78% (human) and 74% and 71% (mouse), against 90%, 89% and 87%
+     when each file was searched against its own species; p62 is missing from two mouse
+     samples. Human and mouse proteins share too many peptides for one database to tell
+     them apart. What is needed is to know each file's species and search it against that
+     one alone; that is not built.
    - Not yet run: iTRAQ, TMT sets above 6-plex.
 
 Known gaps: nothing says which raw file is which sample, so a differential test cannot
 run unaided; `deg-analysis` with its default test gives wrong fold changes on
-log-transformed input; `merge-tables`, `normalize-matrix`, `pca-analysis` and
+log-transformed input; `normalize-matrix`, `pca-analysis` and
 `generate-report` have no script; nothing compares the result with the paper's numbers.
 
 Not read from the paper yet: the acquisition method, the sample files and which sample
