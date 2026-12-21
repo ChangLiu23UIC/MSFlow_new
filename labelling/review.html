@@ -44,6 +44,8 @@
   #state { color:var(--soft); font-size:12.5px; margin-left:auto; }
   .empty { color:var(--soft); padding:24px 0; }
   .hint { color:var(--soft); font-size:12.5px; }
+  .guess { background:#fff6d6; border:1px solid #e6cf7a; border-radius:6px; padding:8px 10px; margin-bottom:12px; font-size:13px; }
+  .guess button { margin-top:6px; display:block; }
 </style>
 </head>
 <body>
@@ -88,7 +90,10 @@ const field = (name, label, hint = "") => `<div class="row"><span>${label}</span
 const area = (name, label, hint = "") => `<div class="row"><span>${label}</span><textarea data-text="${name}" placeholder="${esc(hint)}">${esc(labels[name])}</textarea></div>`;
 
 function form() {
-  $("right").innerHTML = `
+  const note = labels.from_guess && labels.status !== "done"
+    ? `<div class="guess">Filled in with a guess by ${esc(labels.from_guess)}. It is often wrong: check each field against the paper.
+       <button id="clear">Start empty</button></div>` : "";
+  $("right").innerHTML = `${note}
     <fieldset style="border:0;margin:0;padding:0"><legend>Does the paper test for differences in its proteomics data?</legend>
       ${radios("has_stats", [["yes", "Yes"], ["no", "No statistics"], ["unsure", "Unsure"]])}</fieldset>
     <fieldset><legend>Quantification</legend>${checks("quantification", QUANT)}${field("quantification_other", "Other")}</fieldset>
@@ -109,6 +114,7 @@ function form() {
       ${radios("status", [["done", "Done"], ["skip", "Skip: not suitable"], ["", "Not finished"]])}
       <p class="hint">Figure labels are set under each figure on the Figures tab. Everything is saved as you type.</p>
       <button class="primary" id="donenext">Mark done and go to next unlabelled</button></fieldset>`;
+  if ($("clear")) $("clear").onclick = () => { labels = { guess_discarded: labels.from_guess }; form(); show(); later(); };
   $("donenext").onclick = async () => { labels.status = "done"; await save(); step(nextTodo()); };
 }
 
@@ -151,7 +157,9 @@ async function load(accession) {
   current = accession; $("pick").value = accession; $("left").innerHTML = `<p class="empty">Loading…</p>`; $("right").innerHTML = "";
   try {
     data = await api(`/api/papers/${accession}`);
-    labels = data.labels || {}; mark = new RegExp(data.highlight, "gi");
+    const untouched = !Object.keys(data.labels || {}).length;
+    labels = untouched && data.guess ? { ...structuredClone(data.guess), from_guess: data.guess_model || "model" } : (data.labels || {});
+    mark = new RegExp(data.highlight, "gi");
     form(); show(); $("left").scrollTop = 0; $("right").scrollTop = 0; location.hash = accession;
   } catch (e) { data = null; $("left").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   head();

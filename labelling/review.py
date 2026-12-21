@@ -3,8 +3,8 @@
     python labelling/review.py 100-papers            then open http://127.0.0.1:8200
 
 Reads <folder>/papers.json and MinerU's output under <folder>/parsed/ (see parse_papers.py), and
-shows each paper's statistics passages, figures, tables and full text beside a form. What is
-entered is saved to <folder>/labels/<PXD>.json, one file per paper, as it is typed.
+shows each paper's statistics passages, figures, tables and full text beside a form. A paper not
+yet labelled starts from the model's guess when guess.py has made one. What is entered is saved to <folder>/labels/<PXD>.json, one file per paper, as it is typed.
 """
 import html
 import json
@@ -131,7 +131,10 @@ def create_app(folder: Path) -> FastAPI:
         paper = paper_of(accession)
         if "parsed" not in paper:
             raise HTTPException(404, "This paper has not been read by MinerU: " + paper.get("error", "run parse_papers.py"))
-        return {**content(folder, paper), "labels": saved(accession)}
+        guess = folder / "guesses" / f"{accession}.json"        # the model's first guess, from guess.py
+        guessed = json.loads(guess.read_text(encoding="utf-8")) if guess.exists() else {}
+        return {**content(folder, paper), "labels": saved(accession),
+                "guess": guessed.get("guess"), "guess_model": guessed.get("model")}
 
     @app.put("/api/papers/{accession}/labels")
     def save(accession: str, request: Request, body: dict = Body(...)) -> dict:

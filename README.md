@@ -175,12 +175,15 @@ To measure (and later train) the reading of a paper's statistics, a set of paper
 ```bash
 python labelling/fetch_papers.py 100-papers --count 100 --seed 2026   # random PRIDE projects, open-access PDFs
 python labelling/parse_papers.py 100-papers                          # MinerU on each (about 1 minute a paper)
+python labelling/guess.py 100-papers                                 # optional: Gemma's first guess (needs the model server)
 python labelling/review.py 100-papers                                # the page: http://127.0.0.1:8200
 ```
 
 The page shows each paper's statistics passages, figures, tables and full text beside a form; what is
 entered is saved to `100-papers/labels/<PXD>.json` as it is typed. The folder `100-papers/` is not in git.
-Drawn on 2026-12-21: 100 papers (2013 to 2026), all read by MinerU, none labelled yet.
+A paper not yet labelled starts from the model's guess (`100-papers/guesses/<PXD>.json`), which stays
+apart from the labels so the two can be compared. Code drops a choice the paper has no words for.
+Drawn on 2026-12-21: 100 papers (2013 to 2026), all read by MinerU, all with a guess, none labelled yet.
 
 ## Layout
 
