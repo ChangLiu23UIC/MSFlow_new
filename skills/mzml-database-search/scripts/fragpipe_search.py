@@ -273,7 +273,7 @@ def write_annotations(files, channel_set, notes):
         lines = [f"{c} channel_{c}" for c in CHANNELS[channel_set].split()]
         (folder / "msflow_annotation.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         notes.append("No annotation file was beside the spectra, so each channel is named after itself "
-                     "(channel_126, ...). To name the samples, put a file ending annotation.txt beside the spectra.")
+                     f"(channel_{CHANNELS[channel_set].split()[0]}, ...). To name the samples, put a file ending annotation.txt beside the spectra.")
 
 
 def table(path):

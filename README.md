@@ -50,6 +50,11 @@ Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
      paper's pull-down result found. The search settings read from PRIDE had to be
      corrected by hand in that run. The paper has no differential test, so the analysis
      steps (differential test, volcano, heatmap) are still untested on real data.
+   - Checked on 2026-12-20 on four raw files of PXD000644 (B. subtilis, iTRAQ 4-plex, LTQ Orbitrap
+     Velos): download, conversion, database and the FragPipe iTRAQ4 search ran as one workflow;
+     864 proteins, 841 with reporter abundances in the four channels. The settings were written
+     by hand (the models were off), only 4 of the 18 fractions were searched, and the result
+     was not compared with the authors'. Channels are still named channel_114 to channel_117.
    - Rerun on 2026-12-14 after two corrections, with no hand edits (raw files reused from
      the first download): same result, 379 proteins, 342 genes shared, eight of eight.
      The corrections: carbamidomethylation is always a fixed modification, a modification
