@@ -484,7 +484,7 @@ def test_methylation_is_on_lysine_and_arginine_unless_the_text_says_which():
 
 def test_the_other_common_modifications_are_known_by_name():
     def found(text):
-        return {(m["name"], m["site"]) for m in spec.named_modifications(text)}
+        return {(m["name"], m.get("site") or m["position"]) for m in spec.named_modifications(text)}
 
     assert found("pyro-Glu") == {("Gln->pyro-Glu", "N-term Q")}
     assert found("Gln->pyro-Glu and Glu->pyro-Glu") == {("Gln->pyro-Glu", "N-term Q"), ("Glu->pyro-Glu", "N-term E")}
@@ -495,4 +495,6 @@ def test_the_other_common_modifications_are_known_by_name():
         {("Succinyl", "K"), ("Malonyl", "K"), ("Lactyl", "K")}
     assert found("citrullination; O-GlcNAc (ST)") == {("Deamidated", "R"), ("HexNAc", "ST")}
     assert found("deamidation (N)") == {("Deamidated", "N")}
+    assert found("Ub, Met oxidation and N-terminal acetylation") == \
+        {("GlyGly", "K"), ("Oxidation", "M"), ("Acetyl", "Protein N-term")}
 

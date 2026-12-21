@@ -77,7 +77,7 @@ _CARBAMIDOMETHYL_NAMED = re.compile(r"carbamidomethyl|iodoacetamide", re.I)
 # With residues, the site is the ones the text names beside it ("lysine methylation", "Methyl (R)"),
 # or all of them when it names none.
 _NAMED = [
-    (re.compile(r"\box(idation)?\s*\(?\s*(of\s+)?(m|met|methionine)\b|\bmethionine oxidation", re.I),
+    (re.compile(r"\box(idation)?\s*\(?\s*(of\s+)?(m|met|methionine)\b|\b(met|methionine)[\s-]+oxidation", re.I),
      {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}, None),
     (re.compile(r"\bn-?term(inal)?\s+(protein\s+)?acetyl|\bacetyl(ation)?\s*\(?\s*(of\s+)?(the\s+)?(protein\s+)?n-?term", re.I),
      {"name": "Acetyl", "unimod": "UNIMOD:1", "position": "Protein N-term"}, None),
