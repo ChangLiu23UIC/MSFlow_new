@@ -124,7 +124,7 @@ _PYRO_E = {"name": "Glu->pyro-Glu", "unimod": "UNIMOD:27", "site": "N-term E", "
 _RESIDUE_NAMES = {"lysine": "K", "lys": "K", "arginine": "R", "arg": "R", "serine": "S", "ser": "S",
                   "threonine": "T", "thr": "T", "tyrosine": "Y", "tyr": "Y", "asparagine": "N", "asn": "N",
                   "glutamine": "Q", "gln": "Q", "proline": "P", "pro": "P"}
-_ONE = r"(?:(?i:" + "|".join(sorted(_RESIDUE_NAMES, key=len, reverse=True)) + r")(?i:s|\s+residues?)?|[A-Z]{1,4}\b)"
+_ONE = r"(?:(?i:" + "|".join(sorted(_RESIDUE_NAMES, key=len, reverse=True)) + r")(?i:s)?\b(?i:\s+residues?\b)?|[A-Z]{1,4}\b)"
 _CHAIN = _ONE + r"(?:\s*(?:,|/|(?i:and|or))?\s*" + _ONE + r")*"
 _SITES_AFTER = re.compile(r"\s*-?\s*(?i:of|on|at)?\s*(?i:the\s+)?\(?\s*(" + _CHAIN + r")")
 _SITES_BEFORE = re.compile(r"(" + _CHAIN + r")[\s-]+$")
@@ -132,8 +132,9 @@ _SITES_BEFORE = re.compile(r"(" + _CHAIN + r")[\s-]+$")
 
 def _sites(text: str, found: re.Match, allowed: str) -> str:
     """The residues the text names right after or right before a modification, or all it may sit on."""
+    # Only the 80 characters before are looked at: the text comes from outside, and a long one must not be slow.
     named = ""
-    for chain in (_SITES_AFTER.match(text, found.end()), _SITES_BEFORE.search(text[:found.start()])):
+    for chain in (_SITES_AFTER.match(text, found.end()), _SITES_BEFORE.search(text[max(0, found.start() - 80):found.start()])):
         for word in re.findall(_ONE, chain.group(1)) if chain else []:
             word = re.sub(r"(?i)\s+residues?$", "", word)
             named += _RESIDUE_NAMES.get(word.lower()) or _RESIDUE_NAMES.get(word.lower().rstrip("s")) or \
