@@ -3,3 +3,4 @@ data/
 __pycache__/
 .pytest_cache/
 tools.yaml
+100-papers/
