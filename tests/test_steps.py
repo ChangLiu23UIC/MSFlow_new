@@ -466,3 +466,33 @@ def test_common_modifications_named_in_the_protocol_are_searched():
     assert ("Acetyl", "K") in found("Acetyl (K)")
     assert found("Acetyl (Protein N-term)") == {("Acetyl", "Protein N-term")}
     assert found("phosphopeptides were enriched on TiO2 beads; Oxidation (M)") == {("Oxidation", "M")}
+
+
+def test_methylation_is_on_lysine_and_arginine_unless_the_text_says_which():
+    def found(text):
+        return {(m["name"], m["site"]) for m in spec.named_modifications(text)}
+
+    assert found("methylation was variable") == {("Methyl", "KR")}
+    assert found("Methyl (K), Dimethyl (KR), Trimethyl (K)") == {("Methyl", "K"), ("Dimethyl", "KR"), ("Trimethyl", "K")}
+    assert found("arginine methylation") == {("Methyl", "R")}
+    assert found("mono-methylation of lysine and di-methylation of arginine") == {("Methyl", "K"), ("Dimethyl", "R")}
+    assert found("lysine and arginine methylation, phosphorylation (ST)") == {("Methyl", "KR"), ("Phospho", "ST")}
+    assert found("trimethylation of arginine") == {("Trimethyl", "K")}       # not a site it may sit on
+    assert found("carbamidomethyl (C), methylthio (C), methyl methanethiosulfonate") == set()
+    assert found("stable isotope dimethyl labeling; Dimethyl (K)") == set()
+
+
+def test_the_other_common_modifications_are_known_by_name():
+    def found(text):
+        return {(m["name"], m["site"]) for m in spec.named_modifications(text)}
+
+    assert found("pyro-Glu") == {("Gln->pyro-Glu", "N-term Q")}
+    assert found("Gln->pyro-Glu and Glu->pyro-Glu") == {("Gln->pyro-Glu", "N-term Q"), ("Glu->pyro-Glu", "N-term E")}
+    assert found("pyroglutamate from glutamic acid") == {("Glu->pyro-Glu", "N-term E")}
+    assert found("hydroxyproline") == {("Oxidation", "P")}
+    assert found("hydroxylation, quenched with hydroxylamine") == {("Oxidation", "PK")}
+    assert found("succinylation, malonylation and lactylation of lysine") == \
+        {("Succinyl", "K"), ("Malonyl", "K"), ("Lactyl", "K")}
+    assert found("citrullination; O-GlcNAc (ST)") == {("Deamidated", "R"), ("HexNAc", "ST")}
+    assert found("deamidation (N)") == {("Deamidated", "N")}
+

@@ -83,6 +83,9 @@ MASSES = {
     "tmt16": 304.20715, "tmt18": 304.20715, "itraq": 144.10207, "itraq4plex": 144.10207, "itraq8plex": 304.20536,
     "silac-k8": 8.014199, "silac-r10": 10.008269, "label:13c(6)15n(2)": 8.014199, "label:13c(6)15n(4)": 10.008269,
     "gln->pyro-glu": -17.0265, "glu->pyro-glu": -18.0106, "pyro-glu": -17.0265,
+    "hydroxylation": 15.9949, "citrullination": 0.98402,
+    "succinyl": 100.016044, "succinylation": 100.016044, "malonyl": 86.000394, "malonylation": 86.000394,
+    "lactyl": 72.021129, "lactylation": 72.021129, "hexnac": 203.079373, "o-glcnac": 203.079373,
 }
 RESIDUES = {"G": "glycine", "A": "alanine", "S": "serine", "P": "proline", "V": "valine", "T": "threonine",
             "C": "cysteine", "L": "leucine", "I": "isoleucine", "N": "asparagine", "D": "aspartic acid",
@@ -138,6 +141,9 @@ def site_code(site, variable):
     s = site.lower().replace(" ", "").replace("-", "")
     protein = "protein" in s or "prot" in s
     if "nterm" in s:
+        rest = re.sub(r"protein|prot|peptide|any|nterm", "", s).upper()
+        if rest and not protein and all(ch in RESIDUES for ch in rest):
+            return "n" + rest, ""           # 'N-term Q': a peptide N-terminus that is this residue
         return ("[^" if protein else "n^"), ""
     if "cterm" in s:
         return ("]^" if protein else "c^"), ""

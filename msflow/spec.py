@@ -73,22 +73,94 @@ _CARBAMIDOMETHYL = {"name": "Carbamidomethyl", "unimod": "UNIMOD:4", "site": "C"
 _CARBAMIDOMETHYL_NAMED = re.compile(r"carbamidomethyl|iodoacetamide", re.I)
 
 # Variable modifications the PRIDE protocol text names in ways the model is known to skip.
+# Each is: how it is written, the modification (Unimod name), and the residues it may sit on.
+# With residues, the site is the ones the text names beside it ("lysine methylation", "Methyl (R)"),
+# or all of them when it names none.
 _NAMED = [
     (re.compile(r"\box(idation)?\s*\(?\s*(of\s+)?(m|met|methionine)\b|\bmethionine oxidation", re.I),
-     {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}),
+     {"name": "Oxidation", "unimod": "UNIMOD:35", "site": "M", "position": "Anywhere"}, None),
     (re.compile(r"\bn-?term(inal)?\s+(protein\s+)?acetyl|\bacetyl(ation)?\s*\(?\s*(of\s+)?(the\s+)?(protein\s+)?n-?term", re.I),
-     {"name": "Acetyl", "unimod": "UNIMOD:1", "position": "Protein N-term"}),
+     {"name": "Acetyl", "unimod": "UNIMOD:1", "position": "Protein N-term"}, None),
+    (re.compile(r"\bacetyl(ation)?\s*\(?\s*(of\s+)?(k|lys|lysine)\b|\blysine acetylation|\bacetyl-?lysine", re.I),
+     {"name": "Acetyl", "unimod": "UNIMOD:1", "site": "K", "position": "Anywhere"}, None),
     # Ubiquitin leaves two glycines on a lysine after trypsin. "Ub" counts only as written, not inside a word.
     (re.compile(r"(?-i:\bUb\b)|\bubiquit(in|yl)|\bgly-?gly\b|\bdi-?gly\b|\bk-(ε-|epsilon-)?gg\b", re.I),
-     {"name": "GlyGly", "unimod": "UNIMOD:121", "site": "K", "position": "Anywhere"}),
+     {"name": "GlyGly", "unimod": "UNIMOD:121", "site": "K", "position": "Anywhere"}, None),
     # "phosphopeptide enrichment" names no search setting, so the word must stand alone.
     (re.compile(r"\bphospho(rylation|rylated)?\b", re.I),
-     {"name": "Phospho", "unimod": "UNIMOD:21", "site": "STY", "position": "Anywhere"}),
+     {"name": "Phospho", "unimod": "UNIMOD:21", "position": "Anywhere"}, "STY"),
     (re.compile(r"\bdeamidat(ion|ed)\b", re.I),
-     {"name": "Deamidated", "unimod": "UNIMOD:7", "site": "NQ", "position": "Anywhere"}),
-    (re.compile(r"\bacetyl(ation)?\s*\(?\s*(of\s+)?(k|lys|lysine)\b|\blysine acetylation|\bacetyl-?lysine", re.I),
-     {"name": "Acetyl", "unimod": "UNIMOD:1", "site": "K", "position": "Anywhere"}),
+     {"name": "Deamidated", "unimod": "UNIMOD:7", "position": "Anywhere"}, "NQ"),
+    (re.compile(r"\bcitrullin", re.I),       # the same mass as deamidation, on arginine
+     {"name": "Deamidated", "unimod": "UNIMOD:7", "position": "Anywhere"}, "R"),
+    # Not inside carbamidomethyl, dimethyl or methylthio, and not the reagent MMTS.
+    (re.compile(r"(?<![a-z])(?<!di-)(?<!tri-)(mono-?)?methyl(ation|ated)?\b(?!\s+methanethio)", re.I),
+     {"name": "Methyl", "unimod": "UNIMOD:34", "position": "Anywhere"}, "KR"),
+    (re.compile(r"\bdi-?methyl(ation|ated)?\b", re.I),
+     {"name": "Dimethyl", "unimod": "UNIMOD:36", "position": "Anywhere"}, "KR"),
+    (re.compile(r"\btri-?methyl(ation|ated)?\b", re.I),
+     {"name": "Trimethyl", "unimod": "UNIMOD:37", "position": "Anywhere"}, "K"),
+    # Hydroxylation is Unimod's Oxidation on proline or lysine. Hydroxylamine is a reagent.
+    (re.compile(r"\bhydroxyl(ation|ated)?\b|\bhydroxy-?(?=proline|lysine)", re.I),
+     {"name": "Oxidation", "unimod": "UNIMOD:35", "position": "Anywhere"}, "PK"),
+    (re.compile(r"\bsuccinyl(ation|ated)?\b", re.I),
+     {"name": "Succinyl", "unimod": "UNIMOD:64", "position": "Anywhere"}, "K"),
+    (re.compile(r"\bmalonyl(ation|ated)?\b", re.I),
+     {"name": "Malonyl", "unimod": "UNIMOD:747", "position": "Anywhere"}, "K"),
+    (re.compile(r"\blactyl(ation|ated)?\b", re.I),
+     {"name": "Lactyl", "unimod": "UNIMOD:2114", "position": "Anywhere"}, "K"),
+    (re.compile(r"\bO-?GlcNAc(ylation|ylated)?\b|\bHexNAc\b", re.I),
+     {"name": "HexNAc", "unimod": "UNIMOD:43", "position": "Anywhere"}, "ST"),
 ]
+# Dimethyl labelling is a way to quantify, not a modification to look for.
+_DIMETHYL_LABEL = re.compile(r"dimethyl\s*-?\s*label|reductive\s+(di)?methyl|isotope\s+dimethyl", re.I)
+
+_PYRO = re.compile(r"\bpyro-?\s?glu", re.I)
+_PYRO_FROM_Q = re.compile(r"gln\s*-?>|glutamine|(?-i:\bQ\b)", re.I)
+_PYRO_FROM_E = re.compile(r"glu\s*-?>\s*pyro|(?<!pyro)(?<!pyro-)glutamic acid|(?-i:\bE\b)", re.I)
+_PYRO_Q = {"name": "Gln->pyro-Glu", "unimod": "UNIMOD:28", "site": "N-term Q", "position": "Any N-term"}
+_PYRO_E = {"name": "Glu->pyro-Glu", "unimod": "UNIMOD:27", "site": "N-term E", "position": "Any N-term"}
+
+_RESIDUE_NAMES = {"lysine": "K", "lys": "K", "arginine": "R", "arg": "R", "serine": "S", "ser": "S",
+                  "threonine": "T", "thr": "T", "tyrosine": "Y", "tyr": "Y", "asparagine": "N", "asn": "N",
+                  "glutamine": "Q", "gln": "Q", "proline": "P", "pro": "P"}
+_ONE = r"(?:(?i:" + "|".join(sorted(_RESIDUE_NAMES, key=len, reverse=True)) + r")(?i:s|\s+residues?)?|[A-Z]{1,4}\b)"
+_CHAIN = _ONE + r"(?:\s*(?:,|/|(?i:and|or))?\s*" + _ONE + r")*"
+_SITES_AFTER = re.compile(r"\s*-?\s*(?i:of|on|at)?\s*(?i:the\s+)?\(?\s*(" + _CHAIN + r")")
+_SITES_BEFORE = re.compile(r"(" + _CHAIN + r")[\s-]+$")
+
+
+def _sites(text: str, found: re.Match, allowed: str) -> str:
+    """The residues the text names right after or right before a modification, or all it may sit on."""
+    named = ""
+    for chain in (_SITES_AFTER.match(text, found.end()), _SITES_BEFORE.search(text[:found.start()])):
+        for word in re.findall(_ONE, chain.group(1)) if chain else []:
+            word = re.sub(r"(?i)\s+residues?$", "", word)
+            named += _RESIDUE_NAMES.get(word.lower()) or _RESIDUE_NAMES.get(word.lower().rstrip("s")) or \
+                (word if word.isupper() else "")
+    return "".join(r for r in allowed if r in named) or allowed
+
+
+def named_modifications(text: str) -> list[dict]:
+    """The modifications a methods text names, each once."""
+    mods = []
+
+    def add(mod):
+        if not any(_same(m, mod) for m in mods):
+            mods.append(mod)
+
+    for pattern, mod, allowed in _NAMED:
+        if mod["name"] == "Dimethyl" and _DIMETHYL_LABEL.search(text):
+            continue
+        for found in pattern.finditer(text):
+            add({**mod, "site": _sites(text, found, allowed)} if allowed else mod)
+    if _PYRO.search(text):
+        from_e = bool(_PYRO_FROM_E.search(text))
+        if _PYRO_FROM_Q.search(text) or not from_e:
+            add(_PYRO_Q)
+        if from_e:
+            add(_PYRO_E)
+    return mods
 
 
 def _is_carbamidomethyl(mod: dict) -> bool:
@@ -133,7 +205,7 @@ def correct_modifications(param: dict) -> tuple[dict, list[dict]]:
     for mod in (param.get("sdrf_value") or {}).get("fixed") or []:
         make_fixed(mod, "sdrf")
 
-    named = [mod for pattern, mod in _NAMED if pattern.search(evidence)]
+    named = named_modifications(evidence)
     for mod, where in [(m, "api") for m in listed] + [(m, "protocol") for m in named]:
         if not _is_carbamidomethyl(mod) and not any(_same(m, mod) for m in fixed + variable):
             variable.append(mod)
