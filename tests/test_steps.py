@@ -450,3 +450,19 @@ def test_the_journal_name_printed_above_the_title_is_not_the_title():
     assert doc.title == "A protein complex that senses heat"
     assert Document(blocks=[head("Proteome dynamics", 0), head("STAR Methods", 9)]).title == "Proteome dynamics"   # a short title stays
     assert Document(blocks=[head("A Paper Title", 0)]).title == "A Paper Title" and Document().title is None
+
+
+def test_common_modifications_named_in_the_protocol_are_searched():
+    param = {"effective_value": {"fixed": [], "variable": []}, "source": {}}
+
+    def found(text):
+        changed, _ = spec.correct_modifications({**param, "evidence": text})
+        return {(m["name"], m.get("site") or m["position"]) for m in changed["effective_value"]["variable"]}
+
+    assert ("Phospho", "STY") in found("variable: oxidation (M), phosphorylation (STY)")
+    assert ("Phospho", "STY") in found("Phospho (STY) was variable")
+    assert ("Deamidated", "NQ") in found("deamidation of asparagine and glutamine")
+    assert ("Acetyl", "K") in found("lysine acetylation was set as variable")
+    assert ("Acetyl", "K") in found("Acetyl (K)")
+    assert found("Acetyl (Protein N-term)") == {("Acetyl", "Protein N-term")}
+    assert found("phosphopeptides were enriched on TiO2 beads; Oxidation (M)") == {("Oxidation", "M")}

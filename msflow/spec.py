@@ -81,6 +81,13 @@ _NAMED = [
     # Ubiquitin leaves two glycines on a lysine after trypsin. "Ub" counts only as written, not inside a word.
     (re.compile(r"(?-i:\bUb\b)|\bubiquit(in|yl)|\bgly-?gly\b|\bdi-?gly\b|\bk-(ε-|epsilon-)?gg\b", re.I),
      {"name": "GlyGly", "unimod": "UNIMOD:121", "site": "K", "position": "Anywhere"}),
+    # "phosphopeptide enrichment" names no search setting, so the word must stand alone.
+    (re.compile(r"\bphospho(rylation|rylated)?\b", re.I),
+     {"name": "Phospho", "unimod": "UNIMOD:21", "site": "STY", "position": "Anywhere"}),
+    (re.compile(r"\bdeamidat(ion|ed)\b", re.I),
+     {"name": "Deamidated", "unimod": "UNIMOD:7", "site": "NQ", "position": "Anywhere"}),
+    (re.compile(r"\bacetyl(ation)?\s*\(?\s*(of\s+)?(k|lys|lysine)\b|\blysine acetylation|\bacetyl-?lysine", re.I),
+     {"name": "Acetyl", "unimod": "UNIMOD:1", "site": "K", "position": "Anywhere"}),
 ]
 
 
