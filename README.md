@@ -168,6 +168,20 @@ MSFlow needs `fastapi uvicorn python-multipart requests` and a `mineru` executab
 | `MSFLOW_DATA` | Uploads, the PDF cache and workflow runs | `data/` |
 | `MSFLOW_TOOLS` | The file of program paths | `tools.yaml` |
 
+## Papers to label by hand
+
+To measure (and later train) the reading of a paper's statistics, a set of papers is labelled by hand:
+
+```bash
+python labelling/fetch_papers.py 100-papers --count 100 --seed 2026   # random PRIDE projects, open-access PDFs
+python labelling/parse_papers.py 100-papers                          # MinerU on each (about 1 minute a paper)
+python labelling/review.py 100-papers                                # the page: http://127.0.0.1:8200
+```
+
+The page shows each paper's statistics passages, figures, tables and full text beside a form; what is
+entered is saved to `100-papers/labels/<PXD>.json` as it is typed. The folder `100-papers/` is not in git.
+Drawn on 2026-12-21: 100 papers (2013 to 2026), all read by MinerU, none labelled yet.
+
 ## Layout
 
 ```
@@ -178,6 +192,7 @@ msflow/      pdf.py (step 1), paper.py (step 2), search_params.py (step 3),
 tools.example.yaml   where the outside programs are; copy to tools.yaml
 skills/      one folder per skill: SKILL.md plus scripts/
 frontend/    the page (one file, no build step)
+labelling/   draw papers from PRIDE, read them, and the page to label them by hand
 tests/       python -m pytest tests -q
 mockup/      clickable picture of the intended full flow; not connected to anything
 archive/     the previous attempt, read-only reference

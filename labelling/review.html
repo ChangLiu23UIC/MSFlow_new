@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paper statistics review</title>
+<style>
+  :root { --line:#d9dde3; --ink:#1c2430; --soft:#5d6878; --bg:#f5f6f8; --accent:#1f5fbf; --done:#1d7a46; --skip:#9a6a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:#fff; border-bottom:1px solid var(--line); }
+  header select { max-width:46vw; padding:5px; font:inherit; }
+  header .count { color:var(--soft); font-variant-numeric:tabular-nums; }
+  button { font:inherit; padding:5px 12px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  main { flex:1; display:grid; grid-template-columns: minmax(0,1fr) 400px; min-height:0; }
+  #left { overflow:auto; padding:0 18px 40px; }
+  #right { overflow:auto; background:#fff; border-left:1px solid var(--line); padding:12px 16px 40px; }
+  h1 { font-size:17px; margin:14px 0 2px; line-height:1.3; }
+  .meta { color:var(--soft); margin-bottom:8px; }
+  .meta a { color:var(--accent); }
+  nav { position:sticky; top:0; background:var(--bg); padding:8px 0; display:flex; gap:6px; border-bottom:1px solid var(--line); z-index:2; }
+  nav button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:12px 0; }
+  .where { color:var(--soft); font-size:12px; margin-bottom:4px; }
+  mark { background:#ffe58a; padding:0 1px; border-radius:2px; }
+  .imgs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+  .imgs img { max-width:100%; max-height:520px; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:zoom-in; }
+  .imgs img.big { max-height:none; cursor:zoom-out; }
+  .figlabel { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); }
+  .tablewrap { overflow:auto; max-height:480px; }
+  table.t { border-collapse:collapse; font-size:12.5px; }
+  .tablewrap td, .tablewrap th { border:1px solid var(--line); padding:3px 6px; vertical-align:top; }
+  .full h3 { font-size:15px; margin:18px 0 4px; }
+  .full p { margin:6px 0; }
+  fieldset { border:0; border-top:1px solid var(--line); margin:12px 0 0; padding:10px 0 0; }
+  legend { font-weight:600; padding:0 6px 0 0; }
+  label.opt { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; white-space:nowrap; }
+  input[type=text], textarea, select { font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:5px; width:100%; }
+  .figlabel select { width:auto; }
+  textarea { min-height:64px; resize:vertical; }
+  .row { margin-top:8px; }
+  .row > span { display:block; color:var(--soft); font-size:12.5px; }
+  #state { color:var(--soft); font-size:12.5px; margin-left:auto; }
+  .empty { color:var(--soft); padding:24px 0; }
+  .hint { color:var(--soft); font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="prev">← Previous</button>
+  <select id="pick"></select>
+  <button id="next">Next →</button>
+  <button id="todo">Next unlabelled</button>
+  <span class="count" id="count"></span>
+  <span id="state"></span>
+</header>
+<main>
+  <section id="left"><p class="empty">Loading…</p></section>
+  <aside id="right"></aside>
+</main>
+
+<script>
+const QUANT = ["Label-free (DDA)", "DIA", "TMT", "iTRAQ", "SILAC", "Dimethyl labelling", "Spectral counting", "Targeted (PRM/SRM)", "None: identification only"];
+const TESTS = ["Student's t-test", "Welch's t-test", "Paired t-test", "Moderated t-test (limma)", "ANOVA", "Mann-Whitney / Wilcoxon",
+  "Kruskal-Wallis", "MSstats model", "Perseus permutation FDR (SAM)", "SAINT / interaction scoring", "Fisher's exact / enrichment only", "Fold change only, no test"];
+const CORRECTION = ["Not stated", "None", "Benjamini-Hochberg", "Permutation-based FDR", "Bonferroni", "Storey q-value"];
+const SOFTWARE = ["MaxQuant", "Perseus", "Proteome Discoverer", "FragPipe / MSFragger", "DIA-NN", "Spectronaut", "Skyline", "Mascot",
+  "Scaffold", "PEAKS", "R / Bioconductor", "MSstats", "Python", "GraphPad Prism", "Excel"];
+const PLOTS = ["", "Volcano", "Heatmap", "PCA / clustering", "Bar chart", "Box / violin", "Scatter / correlation", "Venn / UpSet", "Network",
+  "Enrichment (GO, pathway)", "Line / profile", "Spectrum / chromatogram", "Schematic / workflow", "Gel / blot", "Microscopy", "Structure", "Other"];
+const SHOWS = ["", "Mass spec data", "Partly mass spec", "Not mass spec"];
+
+let list = [], current = null, data = null, labels = {}, view = "passages", timer = null, mark = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const lit = s => mark ? esc(s).replace(mark, m => `<mark>${m}</mark>`) : esc(s);
+const api = (path, options) => fetch(path, options).then(async r => { if (!r.ok) throw new Error((await r.json()).detail || r.statusText); return r.json(); });
+
+function checks(name, options) {
+  const chosen = labels[name] || [];
+  return options.map(o => `<label class="opt"><input type="checkbox" data-list="${name}" value="${esc(o)}" ${chosen.includes(o) ? "checked" : ""}>${esc(o)}</label>`).join("");
+}
+function radios(name, options) {
+  return options.map(([v, text]) => `<label class="opt"><input type="radio" name="${name}" data-one="${name}" value="${v}" ${labels[name] === v ? "checked" : ""}>${text}</label>`).join("");
+}
+const field = (name, label, hint = "") => `<div class="row"><span>${label}</span><input type="text" data-text="${name}" value="${esc(labels[name])}" placeholder="${esc(hint)}"></div>`;
+const area = (name, label, hint = "") => `<div class="row"><span>${label}</span><textarea data-text="${name}" placeholder="${esc(hint)}">${esc(labels[name])}</textarea></div>`;
+
+function form() {
+  $("right").innerHTML = `
+    <fieldset style="border:0;margin:0;padding:0"><legend>Does the paper test for differences in its proteomics data?</legend>
+      ${radios("has_stats", [["yes", "Yes"], ["no", "No statistics"], ["unsure", "Unsure"]])}</fieldset>
+    <fieldset><legend>Quantification</legend>${checks("quantification", QUANT)}${field("quantification_other", "Other")}</fieldset>
+    <fieldset><legend>Statistical test</legend>${checks("tests", TESTS)}${field("tests_other", "Other")}</fieldset>
+    <fieldset><legend>Multiple-testing correction</legend>${checks("correction", CORRECTION)}${field("correction_other", "Other")}</fieldset>
+    <fieldset><legend>Thresholds</legend>
+      ${field("p_cutoff", "p or q value cutoff", "e.g. adjusted p < 0.05")}
+      ${field("fc_cutoff", "Fold-change cutoff", "e.g. |log2FC| > 1")}</fieldset>
+    <fieldset><legend>Processing before the test</legend>
+      ${field("normalization", "Normalisation", "e.g. median, quantile, none stated")}
+      ${field("imputation", "Missing values", "e.g. Perseus normal distribution, kNN, none")}
+      ${field("filtering", "Filtering", "e.g. valid in 2 of 3 replicates, 2 unique peptides")}
+      ${field("replicates", "Replicates", "e.g. 3 biological")}</fieldset>
+    <fieldset><legend>Software</legend>${checks("software", SOFTWARE)}${field("software_other", "Other")}</fieldset>
+    <fieldset><legend>Comparisons</legend>${area("comparisons", "One per line", "treated vs control")}</fieldset>
+    <fieldset><legend>Notes</legend>${area("notes", "", "Anything odd, or where the information was found")}</fieldset>
+    <fieldset><legend>Status</legend>
+      ${radios("status", [["done", "Done"], ["skip", "Skip: not suitable"], ["", "Not finished"]])}
+      <p class="hint">Figure labels are set under each figure on the Figures tab. Everything is saved as you type.</p>
+      <button class="primary" id="donenext">Mark done and go to next unlabelled</button></fieldset>`;
+  $("donenext").onclick = async () => { labels.status = "done"; await save(); step(nextTodo()); };
+}
+
+function figureLabel(id) {
+  const f = (labels.figures || {})[id] || {};
+  const select = (key, options) => `<select data-fig="${esc(id)}" data-key="${key}">${options.map(o => `<option ${f[key] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  return `<div class="figlabel"><b>${esc(id)}</b> plot ${select("plot", PLOTS)} shows ${select("shows", SHOWS)}
+    <input type="text" style="flex:1;min-width:140px" data-fig="${esc(id)}" data-key="note" value="${esc(f.note)}" placeholder="panels, comparison, note"></div>`;
+}
+
+function show() {
+  const p = data.paper;
+  let body = "";
+  if (view === "passages") {
+    body = data.passages.length ? data.passages.map(x => `<div class="card"><div class="where">${esc(x.section)} · page ${x.page}</div>${lit(x.text)}</div>`).join("")
+      : `<p class="empty">No passage with statistics words was found. Check the full text before marking "No statistics".</p>`;
+  } else if (view === "figures") {
+    body = data.figures.length ? data.figures.map(f => `<div class="card"><div class="where">page ${f.page}</div>
+        <div class="imgs">${f.images.map(i => `<img loading="lazy" src="/files/${encodeURI(i.src)}" alt="">`).join("")}</div>
+        <div>${f.caption ? lit(f.caption) : "<i>No legend was matched to these pictures.</i>"}</div>${f.note ? `<div class="hint">${lit(f.note)}</div>` : ""}
+        ${figureLabel(f.id)}</div>`).join("") : `<p class="empty">MinerU found no figures.</p>`;
+  } else if (view === "tables") {
+    body = data.tables.length ? data.tables.map(t => `<div class="card"><div class="where">page ${t.page}</div><div>${lit(t.caption)}</div>
+        <div class="tablewrap">${t.html}</div>${t.note ? `<div class="hint">${lit(t.note)}</div>` : ""}
+        ${t.src ? `<details><summary class="hint">Picture of the table</summary><div class="imgs"><img loading="lazy" src="/files/${encodeURI(t.src)}" alt=""></div></details>` : ""}</div>`).join("")
+      : `<p class="empty">MinerU found no tables.</p>`;
+  } else {
+    body = `<div class="card full">${data.text.map(b => b.heading ? `<h3>${esc(b.text)}</h3>` : `<p>${lit(b.text)}</p>`).join("")}</div>`;
+  }
+  const tabs = [["passages", `Statistics passages (${data.passages.length})`], ["figures", `Figures (${data.figures.length})`],
+                ["tables", `Tables (${data.tables.length})`], ["full", "Full text"]];
+  $("left").innerHTML = `<h1>${esc(p.title)}</h1>
+    <div class="meta">${esc(p.journal)} ${esc(p.year)} · ${esc(p.accession)} · ${p.pages} pages ·
+      <a href="/files/${encodeURI(p.pdf)}" target="_blank" rel="noopener">open the PDF</a>${p.doi ? ` · <a href="https://doi.org/${encodeURI(p.doi)}" target="_blank" rel="noopener">publisher page</a>` : ""}</div>
+    <nav>${tabs.map(([k, t]) => `<button data-view="${k}" class="${view === k ? "on" : ""}">${t}</button>`).join("")}</nav>${body}`;
+}
+
+async function load(accession) {
+  if (timer) { clearTimeout(timer); await save(); }
+  current = accession; $("pick").value = accession; $("left").innerHTML = `<p class="empty">Loading…</p>`; $("right").innerHTML = "";
+  try {
+    data = await api(`/api/papers/${accession}`);
+    labels = data.labels || {}; mark = new RegExp(data.highlight, "gi");
+    form(); show(); $("left").scrollTop = 0; $("right").scrollTop = 0; location.hash = accession;
+  } catch (e) { data = null; $("left").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  head();
+}
+
+function head() {
+  const done = list.filter(p => p.status === "done").length, skipped = list.filter(p => p.status === "skip").length;
+  $("count").textContent = `${done} done, ${skipped} skipped, ${list.length - done - skipped} to do`;
+  for (const o of $("pick").options) {
+    const p = list.find(x => x.accession === o.value);
+    o.textContent = `${p.status === "done" ? "✓ " : p.status === "skip" ? "– " : "   "}${p.accession}  ${(p.title || "").slice(0, 90)}`;
+  }
+}
+
+async function save() {
+  timer = null;
+  if (!current || !data) return;
+  try {
+    await api(`/api/papers/${current}/labels`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(labels) });
+    list.find(p => p.accession === current).status = labels.status || "";
+    $("state").textContent = "Saved " + new Date().toLocaleTimeString(); head();
+  } catch (e) { $("state").textContent = "NOT SAVED: " + e.message; }
+}
+function later() { $("state").textContent = "Saving…"; clearTimeout(timer); timer = setTimeout(save, 600); }
+
+function changed(e) {
+  const t = e.target;
+  if (t.dataset.list) labels[t.dataset.list] = [...document.querySelectorAll(`[data-list="${t.dataset.list}"]:checked`)].map(x => x.value);
+  else if (t.dataset.one !== undefined) labels[t.dataset.one] = t.value;
+  else if (t.dataset.text) labels[t.dataset.text] = t.value;
+  else if (t.dataset.fig) { labels.figures ??= {}; (labels.figures[t.dataset.fig] ??= {})[t.dataset.key] = t.value; }
+  else return;
+  later();
+}
+document.addEventListener("input", changed);
+document.addEventListener("change", changed);
+document.addEventListener("click", e => {
+  if (e.target.dataset.view) { view = e.target.dataset.view; show(); }
+  if (e.target.tagName === "IMG") e.target.classList.toggle("big");
+});
+
+const at = () => list.findIndex(p => p.accession === current);
+const step = i => { if (i >= 0 && i < list.length) load(list[i].accession); };
+function nextTodo() {
+  const from = at();
+  for (let n = 1; n <= list.length; n++) { const i = (from + n) % list.length; if (!list[i].status && list[i].parsed) return i; }
+  return -1;
+}
+$("prev").onclick = () => step(at() - 1);
+$("next").onclick = () => step(at() + 1);
+$("todo").onclick = () => step(nextTodo());
+$("pick").onchange = e => load(e.target.value);
+
+(async () => {
+  list = await api("/api/papers");
+  $("pick").innerHTML = list.map(p => `<option value="${p.accession}"></option>`).join("");
+  const wanted = location.hash.slice(1);
+  load(list.some(p => p.accession === wanted) ? wanted : (list.find(p => !p.status && p.parsed) || list[0]).accession);
+})();
+</script>
+</body>
+</html>
