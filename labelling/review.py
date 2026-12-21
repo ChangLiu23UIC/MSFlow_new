@@ -13,8 +13,9 @@ import sys
 from pathlib import Path
 
 import uvicorn
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 HERE = Path(__file__).resolve().parent
 
@@ -35,15 +36,17 @@ _ALLOWED = {"table", "thead", "tbody", "tr", "td", "th", "sup", "sub", "b", "i",
 
 def clean_table(body: str) -> str:
     """A table's HTML with only table tags kept: it came out of a PDF, so it is not trusted."""
-    def tag(found: re.Match) -> str:
+    def tag(part: str) -> str:
+        found = re.fullmatch(r"<(/?)\s*([a-zA-Z0-9]+)([^<>]*)>", part)
+        if not found:                       # not a whole tag: shown as the characters it is
+            return html.escape(part)
         closing, name, rest = found.group(1), found.group(2).lower(), found.group(3)
         if name not in _ALLOWED:
             return ""
         spans = "".join(f' {k.lower()}="{v}"' for k, v in re.findall(r"\b(colspan|rowspan)\s*=\s*[\"']?(\d{1,3})", rest, re.I))
         return f"<{closing}{name}{'' if closing else spans}>"
     parts = re.split(r"(<[^>]*>)", body or "")
-    return "".join(re.sub(r"<(/?)\s*([a-zA-Z0-9]+)([^>]*)>", tag, p) if p.startswith("<") else html.escape(html.unescape(p))
-                   for p in parts)
+    return "".join(tag(p) if p.startswith("<") else html.escape(html.unescape(p)) for p in parts)
 
 
 def _joined(value) -> str:
@@ -99,6 +102,8 @@ def create_app(folder: Path) -> FastAPI:
     labels = folder / "labels"
     labels.mkdir(exist_ok=True)
     app = FastAPI(title="Paper statistics review")
+    # Only this machine's own browser, on the page's own address: another site must not reach it.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     def papers() -> list[dict]:
         return json.loads((folder / "papers.json").read_text(encoding="utf-8"))
@@ -129,7 +134,10 @@ def create_app(folder: Path) -> FastAPI:
         return {**content(folder, paper), "labels": saved(accession)}
 
     @app.put("/api/papers/{accession}/labels")
-    def save(accession: str, body: dict = Body(...)) -> dict:
+    def save(accession: str, request: Request, body: dict = Body(...)) -> dict:
+        origin = request.headers.get("origin")
+        if origin and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", origin):
+            raise HTTPException(403, "Labels can be saved only from this page.")
         paper = paper_of(accession)
         if len(json.dumps(body)) > 200_000:
             raise HTTPException(413, "Too much to save for one paper.")

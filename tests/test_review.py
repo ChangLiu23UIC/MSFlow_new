@@ -21,7 +21,7 @@ def folder(tmp_path):
         {"type": "image", "img_path": "images/a.jpg", "image_caption": [], "page_idx": 1},
         {"type": "chart", "img_path": "images/a.jpg", "chart_caption": ["Figure 2. Volcano plot of treated against control cells."], "page_idx": 1},
         {"type": "table", "table_caption": ["Table 1"], "page_idx": 2,
-         "table_body": "<table><tr><td colspan='2' onclick='x()'>a &lt; b</td></tr></table><script>alert(1)</script><img src=x onerror=y>"},
+         "table_body": "<table><tr><td colspan='2' onclick='x()'>a &lt; b</td></tr></table><script>alert(1)</script><img src=x onerror=y><!-- c --><<b>"},
     ]
     (auto / "doc_content_list.json").write_text(json.dumps(blocks), encoding="utf-8")
     papers = [{"accession": "PXD000001", "title": "T", "pdf": "pdf/PXD000001.pdf", "parsed": "parsed/abc-pipeline", "pages": 3}]
@@ -30,18 +30,18 @@ def folder(tmp_path):
 
 
 def test_a_paper_is_shown_as_passages_figures_and_tables(tmp_path):
-    client = TestClient(review.create_app(folder(tmp_path)))
+    client = TestClient(review.create_app(folder(tmp_path)), base_url="http://127.0.0.1:8200")
     paper = client.get("/api/papers/PXD000001").json()
     assert [p["text"][:8] for p in paper["passages"]] == ["Proteins"] and paper["passages"][0]["section"] == "Methods"
     assert len(paper["figures"]) == 1 and len(paper["figures"][0]["images"]) == 2      # the panel joins its legend
     assert paper["figures"][0]["id"] == "Figure 2"
     table = paper["tables"][0]["html"]
     assert '<td colspan="2">a &lt; b</td>' in table
-    assert "script" not in table and "onclick" not in table and "<img" not in table
+    assert "<script" not in table and "onclick" not in table and "<img" not in table and "<!--" not in table
 
 
 def test_labels_are_saved_per_paper_and_shown_in_the_list(tmp_path):
-    client = TestClient(review.create_app(folder(tmp_path)))
+    client = TestClient(review.create_app(folder(tmp_path)), base_url="http://127.0.0.1:8200")
     assert client.put("/api/papers/PXD000001/labels", json={"tests": ["ANOVA"], "status": "done"}).status_code == 200
     assert json.loads((tmp_path / "labels" / "PXD000001.json").read_text(encoding="utf-8"))["tests"] == ["ANOVA"]
     assert client.get("/api/papers").json()[0]["status"] == "done"
@@ -50,8 +50,16 @@ def test_labels_are_saved_per_paper_and_shown_in_the_list(tmp_path):
 
 
 def test_only_pictures_and_pdfs_of_the_papers_are_served(tmp_path):
-    client = TestClient(review.create_app(folder(tmp_path)))
+    client = TestClient(review.create_app(folder(tmp_path)), base_url="http://127.0.0.1:8200")
     assert client.get("/files/parsed/abc-pipeline/doc/auto/images/a.jpg").status_code == 200
     assert client.get("/files/secret.txt").status_code == 404
     assert client.get("/files/parsed/../secret.txt").status_code == 404
     assert client.get("/files/parsed/abc-pipeline/doc/auto/doc_content_list.json").status_code == 404
+
+
+def test_another_site_cannot_reach_the_page_or_save_labels(tmp_path):
+    app = review.create_app(folder(tmp_path))
+    assert TestClient(app, base_url="http://evil.example").get("/api/papers").status_code == 400
+    client = TestClient(app, base_url="http://127.0.0.1:8200")
+    assert client.put("/api/papers/PXD000001/labels", json={}, headers={"Origin": "http://evil.example"}).status_code == 403
+    assert client.put("/api/papers/PXD000001/labels", json={}, headers={"Origin": "http://127.0.0.1:8200"}).status_code == 200
