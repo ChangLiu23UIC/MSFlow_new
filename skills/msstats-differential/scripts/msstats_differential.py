@@ -16,6 +16,7 @@ between-within degrees of freedom instead of Satterthwaite).
 
 import argparse
 import json
+import re
 import sys
 import warnings
 from pathlib import Path
@@ -316,7 +317,7 @@ def main():
     print(f"Wrote msstats_results.csv: {results['Protein'].nunique()} proteins x {len(contrasts)} contrast(s)")
     for contrast, part in results.groupby("contrast", sort=False):
         if len(contrasts) > 1:
-            part.to_csv(out / f"msstats_results_{contrast}.csv", index=False)
+            part.to_csv(out / f"msstats_results_{re.sub(r'[^\w.-]+', '_', contrast)}.csv", index=False)   # a group name is not a path
         print(f"  {contrast}: {int(part['p_value'].notna().sum())} tested, {int(part['significant'].sum())} significant "
               f"(adj p <= {args.padj_threshold:g}, |log2FC| >= {args.fc_threshold:g})")
     if len(contrasts) > 1:
