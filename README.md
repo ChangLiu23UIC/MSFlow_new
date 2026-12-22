@@ -216,6 +216,39 @@ the skills a spec calls for (`dag.in_full`: by analysis type and by the words of
 each of the others. The analysis reader (`msflow/analyses.py`) still names only its 15 kinds of analysis;
 widening that list to the new skills is the next step and needs the model server to test.
 
+### Tuning Gemma on the second reading
+
+The corrected papers are also training data for the model itself (a LoRA adapter on Gemma 4 E4B):
+
+```bash
+python labelling/trainset.py 100-papers            # -> 100-papers/tune/data/{train,val,test}.jsonl (71 / 10 / 19 papers)
+PY=G:/UIC_PHD/Paper_model/.venv-win/Scripts/python.exe     # the Python with torch and peft
+$PY labelling/tune.py 100-papers --max-len 5120    # train, about 50 minutes -> 100-papers/tune/run/best
+$PY labelling/tune.py 100-papers --answers best    # the tuned model's answers for the held-out papers
+python labelling/served.py 100-papers served       # the untuned model's, through the model server and its schema
+python labelling/score.py 100-papers served best
+```
+
+Each paper gives three examples: the form, the methods as capabilities of `labelling/catalogue.py` (each maps
+to a skill) with a quote, and the figures. The model is shown the excerpt MSFlow sends (`analyses.excerpt`,
+cut to 14,000 characters: longer examples ran out of a 16 GB card), and an answer is kept only as far as that
+excerpt supports it. First run, 2026-12-22, on 52 examples of 18 held-out papers (the server was stopped for
+low memory before the last 5):
+
+| | untuned, schema enforced | tuned, no schema |
+|---|---|---|
+| has statistics right | 15/18 | 18/18 |
+| form choices ticked (F1) | 62% | 68% |
+| of those, tests (F1) | 43% | 42% |
+| methods as capabilities (F1) | 44% | 53% |
+| figures: kind of plot right | 52/112 | 61/112 |
+| figures: shows mass spec data right | 82/112 | 95/112 |
+
+The gain is small and 18 papers cannot tell most of these differences from chance; naming the test is no
+better. The answers it is scored against are the second reader's, not a person's. The adapter is not used by
+MSFlow yet: llama.cpp needs it converted to GGUF (`convert_lora_to_gguf.py` of the llama.cpp source at the
+server's version), which has not been run, and `msflow/analyses.py` still asks its own questions.
+
 ## Layout
 
 ```
