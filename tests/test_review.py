@@ -72,6 +72,10 @@ def test_the_models_guess_is_shown_with_the_paper_and_kept_apart_from_the_labels
     paper = TestClient(review.create_app(root), base_url="http://127.0.0.1:8200").get("/api/papers/PXD000001").json()
     assert paper["guess"] == {"tests": ["ANOVA"]} and paper["guess_model"] == "m" and paper["labels"] == {}
     assert not (root / "labels" / "PXD000001.json").exists()
+    (root / "corrected").mkdir()            # a second reader's correction takes the first guess's place
+    (root / "corrected" / "PXD000001.json").write_text(json.dumps({"model": "c", "guess": {"tests": []}}), encoding="utf-8")
+    paper = TestClient(review.create_app(root), base_url="http://127.0.0.1:8200").get("/api/papers/PXD000001").json()
+    assert paper["guess"] == {"tests": []} and paper["guess_model"] == "c"
 
 
 def test_a_guess_is_made_from_the_passages_and_the_legends(tmp_path):

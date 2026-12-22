@@ -91,7 +91,7 @@ const area = (name, label, hint = "") => `<div class="row"><span>${label}</span>
 
 function form() {
   const note = labels.from_guess && labels.status !== "done"
-    ? `<div class="guess">Filled in with a guess by ${esc(labels.from_guess)}. It is often wrong: check each field against the paper.
+    ? `<div class="guess">Filled in with a guess by ${esc(labels.from_guess)}. It can be wrong: check each field against the paper.
        <button id="clear">Start empty</button></div>` : "";
   $("right").innerHTML = `${note}
     <fieldset style="border:0;margin:0;padding:0"><legend>Does the paper test for differences in its proteomics data?</legend>
