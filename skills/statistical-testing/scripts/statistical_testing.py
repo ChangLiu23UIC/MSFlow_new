@@ -1,494 +1,415 @@
 #!/usr/bin/env python3
-"""
-Comprehensive statistical testing for proteomics data.
+"""Per-protein hypothesis tests between groups of samples, with multiple-testing correction.
 
-This script performs automatic statistical testing (t-test, ANOVA, or
-non-parametric equivalents) with assumption checking for normality
-and equal variance.
+One test per row of a (log2) intensity matrix: Student's, Welch's or paired t-test,
+Mann-Whitney U, Wilcoxon signed-rank, one-way ANOVA, Kruskal-Wallis, repeated-measures
+ANOVA, Friedman; or "auto", which checks normality (Shapiro-Wilk) and equal variance
+(Levene) for each protein and picks the test itself. Post hoc comparisons for three or more
+groups: Tukey HSD, Dunnett against a control group, Dunn.
+
+Written here because no installed package has them:
+  Dunn's test    - Dunn OJ (1964) Multiple comparisons using rank sums. Technometrics 6:241-252,
+                   with the tie correction of the Kruskal-Wallis statistic.
+  Repeated-measures ANOVA - one within-subject factor, the usual partition of the sum of squares
+                   into conditions, subjects and error (Girden ER, 1992, ANOVA: Repeated Measures).
+                   No sphericity correction.
+Everything else is scipy / statsmodels.
 """
 
 import argparse
 import json
 import os
+import re
 import sys
 import warnings
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
 
 # Make the shared proteomics-common helpers importable when run standalone.
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "..",
-        "..",
-        "proteomics-common",
-        "scripts",
-    ),
-)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "proteomics-common", "scripts"))
 
-from column_detection import (  # noqa: E402
-    detect_identifier_columns,
-    print_column_report,
-)
+from column_detection import detect_identifier_columns, print_column_report  # noqa: E402
 from file_utils import get_output_filename  # noqa: E402
 from scipy import stats  # noqa: E402
 from statsmodels.stats.multitest import multipletests  # noqa: E402
 
-# Suppress scipy warnings that happen when an array has zero variance
+# scipy warns for every protein whose values are all the same; the result (NaN) says it already.
 warnings.filterwarnings("ignore", category=stats.ConstantInputWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+
+TWO_GROUP = {"student", "welch", "paired_t", "mann_whitney", "wilcoxon_signed_rank"}
+MULTI_GROUP = {"anova", "kruskal", "rm_anova", "friedman"}
+PAIRED = {"paired_t", "wilcoxon_signed_rank", "rm_anova", "friedman"}
+NAMES = {
+    "student": "Student t-test", "welch": "Welch t-test", "paired_t": "Paired t-test",
+    "mann_whitney": "Mann-Whitney U", "wilcoxon_signed_rank": "Wilcoxon signed-rank",
+    "anova": "One-way ANOVA", "kruskal": "Kruskal-Wallis",
+    "rm_anova": "Repeated-measures ANOVA", "friedman": "Friedman",
+}
 
 
-def calculate_statistics(df, group_dict, id_columns=None):
-    """
-    Performs t-tests or ANOVA (or their non-parametric equivalents) row-by-row,
-    checking for normality and equal variance first.
-
-    Parameters:
-    df (pd.DataFrame): The normalized dataframe.
-    group_dict (dict): Dictionary mapping group names to lists of sample columns.
-                       e.g., {'WT': ['S1', 'S2', 'S3'], 'KO': ['S4', 'S5', 'S6']}
-    id_columns (list): Columns to keep in the final output (metadata).
-                       If None, will auto-detect identifier columns.
-
-    Returns:
-    pd.DataFrame: A dataframe with ID columns, the p-value, and the test used.
-    """
-    # Auto-detect identifier columns if not provided
-    if id_columns is None:
-        id_columns = detect_identifier_columns(df)
-
-    def test_row(row):
-        # 1. Extract and clean data for each group
-        groups_data = []
-        for cols in group_dict.values():
-            # Extract values, drop NaNs (just in case), convert to float
-            data = row[cols].dropna().values.astype(float)
-            groups_data.append(data)
-
-        # Ensure we have at least 2 data points per group to do any math
-        if any(len(g) < 2 for g in groups_data):
-            return pd.Series({"p_value": np.nan, "test_used": "Not enough data"})
-
-        num_groups = len(groups_data)
-
-        # 2. Assumption Checks
-        # Check Normality (Shapiro-Wilk requires at least n=3)
-        is_normal = True
-        for g in groups_data:
-            if len(g) >= 3:
-                if np.var(g) == 0:  # Shapiro fails if all values are identical
-                    is_normal = False
-                    break
-                _, p_shapiro = stats.shapiro(g)
-                if p_shapiro < 0.05:  # Not normally distributed
-                    is_normal = False
-                    break
-            else:
-                # If n<3, we can't reliably test normality.
-                # Playing it safe and defaulting to non-parametric.
-                is_normal = False
-
-        # Check Equal Variance (Levene's test)
-        equal_var = True
-        if is_normal:
-            try:
-                _, p_levene = stats.levene(*groups_data)
-                if p_levene < 0.05:  # Variances are significantly different
-                    equal_var = False
-            except Exception:
-                equal_var = False
-
-        # 3. Choose and execute the right test
-        if num_groups == 2:
-            if is_normal and equal_var:
-                try:
-                    _, p_val = stats.ttest_ind(
-                        groups_data[0], groups_data[1], equal_var=True
-                    )
-                    test_name = "Student t-test"
-                except Exception:
-                    p_val = np.nan
-                    test_name = "Student t-test (failed)"
-            elif is_normal and not equal_var:
-                try:
-                    _, p_val = stats.ttest_ind(
-                        groups_data[0], groups_data[1], equal_var=False
-                    )
-                    test_name = "Welch t-test"
-                except Exception:
-                    p_val = np.nan
-                    test_name = "Welch t-test (failed)"
-            else:
-                try:
-                    _, p_val = stats.mannwhitneyu(
-                        groups_data[0], groups_data[1], alternative="two-sided"
-                    )
-                    test_name = "Mann-Whitney U"
-                except Exception:
-                    # If Mann-Whitney fails (e.g., all values identical), return NaN
-                    p_val = np.nan
-                    test_name = "Mann-Whitney U (failed)"
-
-        elif num_groups > 2:
-            if is_normal and equal_var:
-                try:
-                    _, p_val = stats.f_oneway(*groups_data)
-                    test_name = "One-way ANOVA"
-                except Exception:
-                    p_val = np.nan
-                    test_name = "One-way ANOVA (failed)"
-            else:
-                try:
-                    _, p_val = stats.kruskal(*groups_data)
-                    test_name = "Kruskal-Wallis"
-                except Exception:
-                    # If Kruskal-Wallis fails (e.g., all values identical), return NaN
-                    p_val = np.nan
-                    test_name = "Kruskal-Wallis (failed)"
-        else:
-            return pd.Series({"p_value": np.nan, "test_used": "Invalid groups"})
-
-        return pd.Series({"p_value": p_val, "test_used": test_name})
-
-    # Apply the logic row-by-row
-    results = df.apply(test_row, axis=1)
-
-    # Merge the results back with the identifier columns
-    df_results = pd.concat([df[id_columns], results], axis=1)
-
-    return df_results
+def read_table(path):
+    if not os.path.isfile(path):
+        sys.exit(f"Error: no such table: {path}")
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".xlsx", ".xls"):
+        return pd.read_excel(path)
+    if ext == ".csv":
+        return pd.read_csv(path)
+    if ext in (".tsv", ".txt"):
+        return pd.read_csv(path, sep="\t")
+    sys.exit(f"Error: {os.path.basename(path)} is not a .csv, .tsv, .txt or .xlsx table.")
 
 
-def apply_multiple_testing_correction(results, method="fdr_bh"):
-    """
-    Apply multiple testing correction to p-values.
-
-    Parameters:
-    results (pd.DataFrame): Results dataframe with p_value column
-    method (str): Correction method ('fdr_bh', 'bonferroni', 'holm', etc.)
-
-    Returns:
-    pd.DataFrame: Results with added p_adjusted column
-    """
-    # Extract valid p-values
-    valid_mask = results["p_value"].notna()
-    valid_pvals = results.loc[valid_mask, "p_value"].values
-
-    if len(valid_pvals) == 0:
-        results["p_adjusted"] = np.nan
-        return results
-
-    # Apply correction
-    _, pvals_corrected, _, _ = multipletests(valid_pvals, method=method)
-
-    # Add adjusted p-values to results
-    results["p_adjusted"] = np.nan
-    results.loc[valid_mask, "p_adjusted"] = pvals_corrected
-
-    return results
-
-
-def calculate_group_statistics(df, group_dict, id_columns=None):
-    """
-    Calculate descriptive statistics for each group.
-
-    Parameters:
-    df (pd.DataFrame): Input dataframe
-    group_dict (dict): Dictionary mapping group names to sample columns
-    id_columns (list): Identifier columns. If None, will auto-detect.
-
-    Returns:
-    pd.DataFrame: Statistics for each protein and group
-    """
-    # Auto-detect identifier columns if not provided
-    if id_columns is None:
-        id_columns = detect_identifier_columns(df)
-
-    stats_list = []
-
-    for idx, row in df.iterrows():
-        # Create protein stats dictionary with identifier columns
-        protein_stats = {}
-        for id_col in id_columns:
-            if id_col in row:
-                protein_stats[id_col] = row[id_col]
-            else:
-                protein_stats[id_col] = None
-
-        for group_name, sample_cols in group_dict.items():
-            # Extract group data
-            group_data = row[sample_cols].dropna().values.astype(float)
-
-            if len(group_data) > 0:
-                protein_stats[f"{group_name}_mean"] = np.mean(group_data)
-                protein_stats[f"{group_name}_median"] = np.median(group_data)
-                protein_stats[f"{group_name}_std"] = np.std(group_data)
-                protein_stats[f"{group_name}_cv"] = (
-                    np.std(group_data) / np.mean(group_data)
-                    if np.mean(group_data) != 0
-                    else np.nan
-                )
-                protein_stats[f"{group_name}_n"] = len(group_data)
-            else:
-                protein_stats[f"{group_name}_mean"] = np.nan
-                protein_stats[f"{group_name}_median"] = np.nan
-                protein_stats[f"{group_name}_std"] = np.nan
-                protein_stats[f"{group_name}_cv"] = np.nan
-                protein_stats[f"{group_name}_n"] = 0
-
-        stats_list.append(protein_stats)
-
-    return pd.DataFrame(stats_list)
-
-
-def create_test_summary(results):
-    """
-    Create summary of statistical tests used.
-
-    Parameters:
-    results (pd.DataFrame): Results dataframe with test_used column
-
-    Returns:
-    dict: Summary statistics
-    """
-    # Count tests used
-    test_counts = results["test_used"].value_counts().to_dict()
-
-    # Calculate p-value statistics
-    valid_pvals = results["p_value"].dropna()
-    valid_padj = results["p_adjusted"].dropna()
-
-    summary = {
-        "total_proteins": len(results),
-        "proteins_with_valid_test": len(valid_pvals),
-        "test_distribution": test_counts,
-        "p_value_mean": valid_pvals.mean() if len(valid_pvals) > 0 else np.nan,
-        "p_value_median": valid_pvals.median() if len(valid_pvals) > 0 else np.nan,
-        "p_adjusted_mean": valid_padj.mean() if len(valid_padj) > 0 else np.nan,
-        "p_adjusted_median": valid_padj.median() if len(valid_padj) > 0 else np.nan,
-        "significant_0_05": (valid_padj < 0.05).sum() if len(valid_padj) > 0 else 0,
-        "significant_0_01": (valid_padj < 0.01).sum() if len(valid_padj) > 0 else 0,
-        "significant_0_001": (valid_padj < 0.001).sum() if len(valid_padj) > 0 else 0,
-    }
-
-    return summary
-
-
-def load_proteomics_data(file_path):
-    """
-    Load proteomics data from file.
-
-    Parameters:
-    file_path (str): Path to input file (CSV, TSV, Excel)
-
-    Returns:
-    pd.DataFrame: Loaded dataframe
-    """
-    file_ext = os.path.splitext(file_path)[1].lower()
-
-    if file_ext == ".csv":
-        df = pd.read_csv(file_path)
-    elif file_ext == ".tsv" or file_ext == ".txt":
-        df = pd.read_csv(file_path, sep="\t")
-    elif file_ext in [".xlsx", ".xls"]:
-        df = pd.read_excel(file_path)
-    else:
-        raise ValueError(f"Unsupported file format: {file_ext}")
-
-    return df
-
-
-def parse_group_dict(group_dict_str):
-    """
-    Parse group dictionary from string.
-
-    Parameters:
-    group_dict_str (str): JSON string or file path containing group dictionary
-
-    Returns:
-    dict: Parsed group dictionary
-    """
-    # Check if it's a JSON string
-    if group_dict_str.startswith("{"):
+def parse_group_dict(text):
+    """Groups as a JSON string, or the path of a JSON file."""
+    if text.strip().startswith("{"):
         try:
-            return json.loads(group_dict_str)
-        except json.JSONDecodeError:
-            raise ValueError("Invalid JSON string for group dictionary")
+            groups = json.loads(text)
+        except json.JSONDecodeError as e:
+            sys.exit(f"Error: --group_dict is not valid JSON ({e}). Expected for example "
+                     '{"control": ["s1", "s2"], "treated": ["s3", "s4"]}')
+    elif os.path.exists(text):
+        with open(text, encoding="utf-8") as f:
+            groups = json.load(f)
+    else:
+        sys.exit(f"Error: --group_dict is neither JSON nor a file: {text}")
+    if not isinstance(groups, dict) or not all(isinstance(v, list) and v for v in groups.values()):
+        sys.exit("Error: --group_dict must map each group name to a list of its sample columns.")
+    return {str(k): [str(c) for c in v] for k, v in groups.items()}
 
-    # Check if it's a file path
-    if os.path.exists(group_dict_str):
-        with open(group_dict_str) as f:
-            return json.load(f)
 
-    raise ValueError(f"Group dictionary not found: {group_dict_str}")
+def looks_normal(groups):
+    """The rule of the automatic choice: every group passes Shapiro-Wilk at 0.05.
+    A group of fewer than 3 values, or of identical values, cannot be tested and counts as not normal."""
+    for g in groups:
+        if len(g) < 3 or np.var(g) == 0:
+            return False
+        if stats.shapiro(g).pvalue < 0.05:
+            return False
+    return True
+
+
+def choose(groups, paired):
+    """The test "auto" takes for one protein."""
+    if paired:
+        if len(groups) == 2:
+            return "paired_t" if looks_normal([groups[1] - groups[0]]) else "wilcoxon_signed_rank"
+        return "rm_anova" if looks_normal(groups) else "friedman"
+    normal = looks_normal(groups)
+    equal_var = False
+    if normal:
+        try:
+            equal_var = stats.levene(*groups).pvalue >= 0.05
+        except Exception:
+            equal_var = False
+    if len(groups) == 2:
+        return "student" if normal and equal_var else "welch" if normal else "mann_whitney"
+    return "anova" if normal and equal_var else "kruskal"
+
+
+def rm_anova(groups):
+    """One-way repeated-measures ANOVA. `groups` are equally long arrays, position = subject."""
+    x = np.column_stack(groups)                    # subjects x conditions
+    n, k = x.shape
+    grand = x.mean()
+    ss_conditions = n * ((x.mean(axis=0) - grand) ** 2).sum()
+    ss_subjects = k * ((x.mean(axis=1) - grand) ** 2).sum()
+    ss_error = ((x - grand) ** 2).sum() - ss_conditions - ss_subjects
+    df1, df2 = k - 1, (k - 1) * (n - 1)
+    if ss_error <= 0 or df2 < 1:
+        return np.nan, np.nan
+    f = (ss_conditions / df1) / (ss_error / df2)
+    return f, stats.f.sf(f, df1, df2)
+
+
+def run_test(test, groups, alternative):
+    """(statistic, p) for one protein. For two groups the order is (reference, other) and the
+    alternative speaks of the other group: "greater" = the other group is higher."""
+    if test in TWO_GROUP:
+        a, b = groups
+        if test == "student":
+            r = stats.ttest_ind(b, a, equal_var=True, alternative=alternative)
+        elif test == "welch":
+            r = stats.ttest_ind(b, a, equal_var=False, alternative=alternative)
+        elif test == "paired_t":
+            r = stats.ttest_rel(b, a, alternative=alternative)
+        elif test == "mann_whitney":
+            r = stats.mannwhitneyu(b, a, alternative=alternative)
+        else:
+            r = stats.wilcoxon(b, a, alternative=alternative)
+        return float(r.statistic), float(r.pvalue)
+    if test == "anova":
+        r = stats.f_oneway(*groups)
+    elif test == "kruskal":
+        r = stats.kruskal(*groups)
+    elif test == "friedman":
+        r = stats.friedmanchisquare(*groups)
+    else:
+        return rm_anova(groups)
+    return float(r.statistic), float(r.pvalue)
+
+
+def dunn(groups, pairs, correction):
+    """Dunn's test on the pairs (i, j) of groups. Returns z and adjusted p per pair, z for group j minus group i."""
+    values = np.concatenate(groups)
+    ranks = stats.rankdata(values)
+    n = len(values)
+    _, counts = np.unique(values, return_counts=True)
+    ties = (counts ** 3 - counts).sum() / (12.0 * (n - 1))
+    edges = np.cumsum([0] + [len(g) for g in groups])
+    mean_rank = [ranks[edges[i]:edges[i + 1]].mean() for i in range(len(groups))]
+    z = np.array([(mean_rank[j] - mean_rank[i])
+                  / np.sqrt((n * (n + 1) / 12.0 - ties) * (1 / len(groups[i]) + 1 / len(groups[j]))) for i, j in pairs])
+    p = 2 * stats.norm.sf(np.abs(z))
+    if correction != "none" and np.isfinite(p).all():
+        p = multipletests(p, method=correction)[1]
+    return z, p
+
+
+def run_posthoc(method, groups, pairs, control, alternative, correction, seed):
+    """p per pair (i, j) of `pairs`, in that order."""
+    if method == "tukey":
+        p = stats.tukey_hsd(*groups).pvalue
+        return [float(p[j, i]) for i, j in pairs]
+    if method == "dunnett":
+        others = [g for k, g in enumerate(groups) if k != control]
+        p = stats.dunnett(*others, control=groups[control], alternative=alternative, random_state=seed).pvalue
+        return [float(v) for v in np.atleast_1d(p)]     # pairs are (control, other) in the order of the others
+    return [float(v) for v in dunn(groups, pairs, correction)[1]]
+
+
+def group_statistics(df, values, group_dict, id_columns):
+    table = df[id_columns].copy()
+    for name, x in values.items():
+        n = np.isfinite(x).sum(axis=1)
+        mean = np.nanmean(np.where(n[:, None] > 0, x, 0.0), axis=1)
+        std = np.nanstd(np.where(n[:, None] > 0, x, 0.0), axis=1)
+        table[f"{name}_mean"] = np.where(n > 0, mean, np.nan)
+        table[f"{name}_median"] = [np.nanmedian(r) if k else np.nan for r, k in zip(x, n)]
+        table[f"{name}_std"] = np.where(n > 0, std, np.nan)
+        table[f"{name}_cv"] = np.where((n > 0) & (mean != 0), std / np.where(mean != 0, mean, 1), np.nan)
+        table[f"{name}_n"] = n
+    return table
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Comprehensive statistical testing for proteomics data"
-    )
-
-    # Required arguments
-    parser.add_argument(
-        "--input", required=True, help="Input data file (CSV/TSV/Excel)"
-    )
-    parser.add_argument(
-        "--output_dir", required=True, help="Output directory for results"
-    )
-    parser.add_argument(
-        "--group_dict",
-        required=True,
-        help="Group dictionary as JSON string or path to JSON file",
-    )
-
-    # Optional arguments
-    parser.add_argument(
-        "--id_columns",
-        nargs="+",
-        default=None,
-        help="Identifier columns (default: auto-detect)",
-    )
-    parser.add_argument(
-        "--correction_method",
-        default="fdr_bh",
-        choices=["fdr_bh", "bonferroni", "holm", "fdr_by", "none"],
-        help="Multiple testing correction method (default: fdr_bh)",
-    )
-    parser.add_argument(
-        "--calculate_group_stats",
-        action="store_true",
-        help="Calculate descriptive statistics for each group",
-    )
-    parser.add_argument(
-        "--show_column_report",
-        action="store_true",
-        help="Show detailed column detection report",
-    )
-
+    parser = argparse.ArgumentParser(description="Per-protein statistical tests between sample groups")
+    parser.add_argument("--input", required=True, help="Input data file (CSV/TSV/Excel), one row per protein, one column per sample")
+    parser.add_argument("--output_dir", required=True, help="Output directory for results")
+    parser.add_argument("--group_dict", required=True, help="Group dictionary as JSON string or path to JSON file")
+    parser.add_argument("--test", default="auto", choices=["auto", *sorted(TWO_GROUP), *sorted(MULTI_GROUP)], help="Test to run on every protein (default: auto, chosen per protein from normality and variance checks)")
+    parser.add_argument("--paired", action="store_true", help="Samples are paired by their position in each group's list")
+    parser.add_argument("--alternative", default="two-sided", choices=["two-sided", "greater", "less"], help="For two-group tests and Dunnett: greater = the second (non-control) group is higher")
+    parser.add_argument("--posthoc", default="none", choices=["none", "tukey", "dunnett", "dunn"], help="Pairwise comparisons after a test of three or more groups")
+    parser.add_argument("--control_group", default=None, help="Reference group: Dunnett and Dunn compare every other group with it; with two groups log2FC is other minus control")
+    parser.add_argument("--posthoc_correction", default="bonferroni", choices=["bonferroni", "holm", "fdr_bh", "none"], help="Adjustment of Dunn's p-values across the comparisons of one protein")
+    parser.add_argument("--correction_method", default="fdr_bh", choices=["fdr_bh", "bonferroni", "holm", "fdr_by", "none"], help="Multiple testing correction across proteins (default: fdr_bh)")
+    parser.add_argument("--alpha", type=float, default=0.05, help="Adjusted p-value below which a protein is marked significant")
+    parser.add_argument("--fc_threshold", type=float, default=0.0, help="Two groups: also require |log2FC| of at least this to be marked significant")
+    parser.add_argument("--id_columns", nargs="+", default=None, help="Identifier columns (default: auto-detect)")
+    parser.add_argument("--calculate_group_stats", action="store_true", help="Calculate descriptive statistics for each group")
+    parser.add_argument("--show_column_report", action="store_true", help="Show detailed column detection report")
+    parser.add_argument("--seed", type=int, default=0, help="Seed for Dunnett's p-values, which scipy gets by random integration")
     args = parser.parse_args()
 
-    try:
-        # Create output directory
-        os.makedirs(args.output_dir, exist_ok=True)
+    group_dict = parse_group_dict(args.group_dict)
+    df = read_table(args.input)
+    print(f"Read {os.path.basename(args.input)}: {len(df)} rows, {len(df.columns)} columns")
+    if args.show_column_report:
+        print_column_report(df)
 
-        # Parse group dictionary
-        group_dict = parse_group_dict(args.group_dict)
-        print(f"Group dictionary loaded: {list(group_dict.keys())}")
-        for group_name, samples in group_dict.items():
-            print(f"  {group_name}: {len(samples)} samples")
+    # --- the groups ---
+    wanted = [c for cols in group_dict.values() for c in cols]
+    missing = [c for c in wanted if c not in df.columns]
+    if missing:
+        sys.exit(f"Error: sample columns not in the table: {', '.join(missing[:10])}"
+                 f"{' and %d more' % (len(missing) - 10) if len(missing) > 10 else ''}. "
+                 f"Its columns: {', '.join(map(str, df.columns[:20]))}")
+    twice = sorted({c for c in wanted if wanted.count(c) > 1})
+    if twice:
+        sys.exit(f"Error: sample columns in more than one group: {', '.join(twice)}")
+    if len(group_dict) < 2:
+        sys.exit(f"Error: --group_dict has {len(group_dict)} group; a test needs at least two.")
+    if args.control_group is not None and args.control_group not in group_dict:
+        sys.exit(f"Error: --control_group '{args.control_group}' is not a group. The groups: {', '.join(group_dict)}")
+    names = list(group_dict)
+    if args.control_group:       # the reference group goes first
+        names = [args.control_group] + [n for n in names if n != args.control_group]
+    values = {}
+    for name in names:
+        block = df[group_dict[name]].apply(pd.to_numeric, errors="coerce")
+        bad = [c for c in group_dict[name] if block[c].isna().sum() > df[c].isna().sum()]
+        if bad:
+            sys.exit(f"Error: sample columns with values that are not numbers: {', '.join(bad)}")
+        values[name] = block.to_numpy(float)
+        print(f"  {name}: {len(group_dict[name])} samples")
+    k = len(names)
 
-        # Load data
-        print(f"\nLoading data from: {args.input}")
-        df = load_proteomics_data(args.input)
-        print(f"Loaded {len(df)} proteins with {len(df.columns)} columns")
+    # --- which test ---
+    test = args.test
+    if args.paired:
+        swapped = {"student": "paired_t", "welch": "paired_t", "mann_whitney": "wilcoxon_signed_rank", "anova": "rm_anova", "kruskal": "friedman"}
+        if test in swapped:
+            print(f"--paired: {NAMES[test]} becomes {NAMES[swapped[test]]}")
+            test = swapped[test]
+    paired = args.paired or test in PAIRED
+    if test in TWO_GROUP and k != 2:
+        sys.exit(f"Error: --test {args.test} compares two groups, and --group_dict has {k} ({', '.join(names)}). "
+                 "Use anova, kruskal, rm_anova or friedman, or give two groups.")
+    if test == "friedman" and k < 3:
+        sys.exit("Error: the Friedman test needs three or more groups; for two paired groups use wilcoxon_signed_rank.")
+    if paired and len({len(group_dict[n]) for n in names}) > 1:
+        sizes = ", ".join(f"{n}: {len(group_dict[n])}" for n in names)
+        sys.exit(f"Error: a paired test needs the same number of samples in every group, in matching order ({sizes}).")
+    if args.alternative != "two-sided" and (k > 2 and args.posthoc != "dunnett"):
+        sys.exit("Error: --alternative greater/less applies to two-group tests and to Dunnett's post hoc only.")
+    posthoc = args.posthoc
+    if posthoc != "none":
+        if k < 3:
+            sys.exit(f"Error: --posthoc {posthoc} needs three or more groups; with two the test itself is the comparison.")
+        if posthoc == "dunnett" and not args.control_group:
+            sys.exit(f"Error: --posthoc dunnett needs --control_group, one of: {', '.join(names)}")
+        if paired:
+            sys.exit("Error: no post hoc is offered for paired designs (rm_anova, friedman). "
+                     "Run paired two-group tests for the pairs of interest instead.")
+    if args.control_group and posthoc in ("dunnett", "dunn"):
+        pairs = [(0, j) for j in range(1, k)]
+    else:
+        pairs = list(combinations(range(k), 2))
+    labels = [f"{names[j]}_vs_{names[i]}" for i, j in pairs]
 
-        # Show column report if requested
-        if args.show_column_report:
-            print_column_report(df)
-            print()
+    id_columns = []
+    for item in args.id_columns or []:
+        id_columns += [item] if item in df.columns else [c for c in re.split(r"[,\s]+", item) if c in df.columns]
+    if not id_columns:
+        id_columns = [c for c in detect_identifier_columns(df) if c not in wanted] or [c for c in df.columns if c not in wanted][:1]
+    print(f"Identifier columns: {', '.join(id_columns) or 'none'}")
 
-        # Determine ID columns
-        if args.id_columns is None:
-            # Auto-detect identifier columns
-            id_columns = detect_identifier_columns(df)
-            print(f"Auto-detected identifier columns: {id_columns}")
+    # --- one test per protein ---
+    stat, pval, used, used_posthoc = [], [], [], []
+    posthoc_p = np.full((len(df), len(pairs)), np.nan)
+    diffs = np.full((len(df), len(pairs)), np.nan)
+    log2fc = np.full(len(df), np.nan)
+    for row in range(len(df)):
+        groups = [values[n][row] for n in names]
+        if paired:
+            whole = np.all(np.isfinite(groups), axis=0)
+            groups = [g[whole] for g in groups]
         else:
-            id_columns = args.id_columns
-            # Check if specified ID columns exist
-            missing_id_cols = [col for col in id_columns if col not in df.columns]
-            if missing_id_cols:
-                print(
-                    f"Warning: Some specified ID columns not found: {missing_id_cols}"
-                )
-                print(f"Available columns: {list(df.columns)}")
-                # Try auto-detection as fallback
-                auto_id_columns = detect_identifier_columns(df)
-                print(f"Auto-detected identifier columns: {auto_id_columns}")
-                # Unattended (run by MSFlow) there is nobody to ask: take the detected columns.
-                use_auto = input("Use auto-detected columns instead? (y/n): ") if sys.stdin.isatty() else "y"
-                if use_auto.lower() == "y":
-                    id_columns = auto_id_columns
+            groups = [g[np.isfinite(g)] for g in groups]
+        if k == 2 and min(len(g) for g in groups) > 0:
+            log2fc[row] = groups[1].mean() - groups[0].mean()
+        if any(len(g) < 2 for g in groups):
+            stat.append(np.nan), pval.append(np.nan), used.append("Not enough data"), used_posthoc.append("")
+            continue
+        this = choose(groups, paired) if test == "auto" else test
+        try:
+            s, p = run_test(this, groups, args.alternative if k == 2 else "two-sided")
+            stat.append(s), pval.append(p), used.append(NAMES[this])
+        except Exception:
+            stat.append(np.nan), pval.append(np.nan), used.append(NAMES[this] + " (failed)")
+        if posthoc == "none":
+            used_posthoc.append("")
+            continue
+        # After a rank test chosen by "auto", a post hoc on means would not match it: Dunn's is used there.
+        method = "dunn" if test == "auto" and this == "kruskal" else posthoc
+        for n, (i, j) in enumerate(pairs):
+            diffs[row, n] = groups[j].mean() - groups[i].mean()
+        try:
+            posthoc_p[row] = run_posthoc(method, groups, pairs, 0, args.alternative, args.posthoc_correction, args.seed)
+            used_posthoc.append(method)
+        except Exception:
+            used_posthoc.append(method + " (failed)")
 
-        # Validate group columns
-        all_samples = []
-        for samples in group_dict.values():
-            all_samples.extend(samples)
+    results = df[id_columns].copy()
+    if k == 2:
+        results["log2FC"] = log2fc
+    results["statistic"] = stat
+    results["p_value"] = pval
+    results["test_used"] = used
+    ok = results["p_value"].notna().to_numpy()
+    adjusted = np.full(len(df), np.nan)
+    if ok.any():
+        p_ok = results["p_value"].to_numpy(float)[ok]
+        adjusted[ok] = p_ok if args.correction_method == "none" else multipletests(p_ok, method=args.correction_method)[1]
+    # The same numbers under three names: p_adjusted is what this skill always wrote, adj_p_value the
+    # name the other test skills use, padj what deg-volcano-plot and deg-heatmap read by default.
+    results["p_adjusted"] = adjusted
+    results["adj_p_value"] = adjusted
+    results["padj"] = adjusted
+    significant = adjusted < args.alpha
+    if k == 2 and args.fc_threshold > 0:
+        significant &= np.abs(log2fc) >= args.fc_threshold
+    results["significant"] = significant
+    if posthoc != "none":
+        results["posthoc_used"] = used_posthoc
+        for n, label in enumerate(labels):
+            results[f"diff_{label}"] = diffs[:, n]
+            results[f"posthoc_p_{label}"] = posthoc_p[:, n]
 
-        missing_samples = [col for col in all_samples if col not in df.columns]
-        if missing_samples:
-            print(f"Error: Some sample columns not found: {missing_samples[:10]}")
-            if len(missing_samples) > 10:
-                print(f"  ... and {len(missing_samples) - 10} more")
-            sys.exit(1)
+    # --- write ---
+    os.makedirs(args.output_dir, exist_ok=True)
+    results_file = get_output_filename("statistical_test_results", args.input, args.output_dir)
+    results.to_csv(results_file, index=False)
+    print(f"Wrote {os.path.basename(results_file)}: {len(results)} rows")
 
-        # Perform statistical testing
-        print("\nPerforming statistical testing with assumption checking...")
-        results = calculate_statistics(df, group_dict, id_columns=args.id_columns)
+    if posthoc != "none":
+        long = []
+        for n, (i, j) in enumerate(pairs):
+            part = df[id_columns].copy()
+            part["group"], part["versus"] = names[j], names[i]
+            part["mean_difference"] = diffs[:, n]
+            part["posthoc_p_value"] = posthoc_p[:, n]
+            part["posthoc_used"] = used_posthoc
+            part["significant"] = posthoc_p[:, n] < args.alpha
+            long.append(part)
+        base = os.path.basename(results_file)
+        posthoc_file = os.path.join(os.path.dirname(results_file),
+                                    base.replace("_results", "_posthoc") if "_results" in base else "statistical_test_posthoc.csv")
+        pd.concat(long, ignore_index=True).to_csv(posthoc_file, index=False)
+        print(f"Wrote {os.path.basename(posthoc_file)}: {len(labels)} comparisons per protein ({', '.join(labels)})")
 
-        # Apply multiple testing correction
-        if args.correction_method != "none":
-            print(f"Applying {args.correction_method} multiple testing correction...")
-            results = apply_multiple_testing_correction(
-                results, method=args.correction_method
-            )
+    if args.calculate_group_stats:
+        stats_file = get_output_filename("group_statistics", args.input, args.output_dir)
+        group_statistics(df, values, group_dict, id_columns).to_csv(stats_file, index=False)
+        print(f"Wrote {os.path.basename(stats_file)}: mean, median, SD, CV and n per group")
 
-        # Generate output file names using flexible naming
-        results_file = get_output_filename(
-            "statistical_test_results", args.input, args.output_dir
-        )
-        summary_file = get_output_filename(
-            "testing_summary", args.input, args.output_dir
-        )
-        dict_file = get_output_filename("group_dictionary", args.input, args.output_dir)
+    valid_p, valid_adj = results["p_value"].dropna(), results["p_adjusted"].dropna()
+    summary = {
+        "total_proteins": len(results),
+        "proteins_with_valid_test": len(valid_p),
+        "test_distribution": results["test_used"].value_counts().to_dict(),
+        "p_value_mean": valid_p.mean() if len(valid_p) else np.nan,
+        "p_value_median": valid_p.median() if len(valid_p) else np.nan,
+        "p_adjusted_mean": valid_adj.mean() if len(valid_adj) else np.nan,
+        "p_adjusted_median": valid_adj.median() if len(valid_adj) else np.nan,
+        "significant_0_05": int((valid_adj < 0.05).sum()),
+        "significant_0_01": int((valid_adj < 0.01).sum()),
+        "significant_0_001": int((valid_adj < 0.001).sum()),
+        "test": args.test, "paired": paired, "alternative": args.alternative,
+        "correction_method": args.correction_method, "posthoc": posthoc, "control_group": args.control_group,
+        "alpha": args.alpha, "fc_threshold": args.fc_threshold, "significant": int(significant.sum()),
+        "log2FC": f"mean({names[1]}) - mean({names[0]})" if k == 2 else None,
+    }
+    summary_file = get_output_filename("testing_summary", args.input, args.output_dir)
+    with open(summary_file, "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2, default=str)
+    dict_file = get_output_filename("group_dictionary", args.input, args.output_dir)
+    with open(dict_file, "w", encoding="utf-8") as f:
+        json.dump(group_dict, f, indent=2)
 
-        # Save results
-        results.to_csv(results_file, index=False)
-        print(f"Statistical test results saved to: {results_file}")
-
-        # Calculate group statistics if requested
-        if args.calculate_group_stats:
-            print("\nCalculating group statistics...")
-            group_stats = calculate_group_statistics(
-                df, group_dict, id_columns=id_columns
-            )
-            stats_file = get_output_filename(
-                "group_statistics", args.input, args.output_dir
-            )
-            group_stats.to_csv(stats_file, index=False)
-            print(f"Group statistics saved to: {stats_file}")
-
-        # Generate summary
-        summary = create_test_summary(results)
-        print("\nStatistical Testing Summary:")
-        print(f"  Total proteins: {summary['total_proteins']}")
-        print(f"  Proteins with valid test: {summary['proteins_with_valid_test']}")
-        print(f"  Significant proteins (p_adj < 0.05): {summary['significant_0_05']}")
-        print(f"  Significant proteins (p_adj < 0.01): {summary['significant_0_01']}")
-        print(f"  Significant proteins (p_adj < 0.001): {summary['significant_0_001']}")
-
-        print("\nTest distribution:")
-        for test, count in summary["test_distribution"].items():
-            print(f"  {test}: {count}")
-
-        # Save summary
-        with open(summary_file, "w") as f:
-            json.dump(summary, f, indent=2, default=str)
-        print(f"\nTesting summary saved to: {summary_file}")
-
-        # Save group dictionary for reference
-        with open(dict_file, "w") as f:
-            json.dump(group_dict, f, indent=2)
-        print(f"Group dictionary saved to: {dict_file}")
-
-        print("\nStatistical testing completed successfully!")
-        print(f"All results saved to: {args.output_dir}")
-
-    except Exception as e:
-        print(f"Error: {e}")
-        sys.exit(1)
+    print(f"Tests run ({args.correction_method} correction over {len(valid_p)} proteins with a p-value):")
+    for name, count in summary["test_distribution"].items():
+        print(f"  {name}: {count}")
+    if k == 2:
+        print(f"log2FC = mean({names[1]}) - mean({names[0]})")
+    print(f"Significant (adjusted p < {args.alpha:g}"
+          f"{', |log2FC| >= %g' % args.fc_threshold if k == 2 and args.fc_threshold > 0 else ''}): {int(significant.sum())}")
+    print(f"Wrote {os.path.basename(summary_file)} and {os.path.basename(dict_file)}")
 
 
 if __name__ == "__main__":

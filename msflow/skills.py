@@ -89,15 +89,18 @@ def _first_sentence(text: str) -> str:
     return re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
 
 
-def describe(skills: dict[str, Skill]) -> str:
+def describe(skills: dict[str, Skill], brief: set[str] | frozenset = frozenset()) -> str:
     """The skills as text for the model's instructions.
 
     Kept short, because a small local model has a small context: required parameters are
     described in full, optional ones only by name and type (add_node names the allowed
-    values when a call gets one wrong).
+    values when a call gets one wrong). The skills named in `brief` get one line each, name
+    and first sentence: there are too many skills to describe every one in full.
     """
     lines = []
     for s in skills.values():
+        if s.name in brief:
+            continue
         lines.append(f"## {s.name}" + ("" if s.runnable else f"  (NOT RUNNABLE YET: {s.why_not_runnable})"))
         lines.append(s.description)
         lines.append(f"reads: {', '.join(s.inputs) or 'nothing'} | writes: {', '.join(s.outputs) or 'nothing'}")
@@ -110,5 +113,10 @@ def describe(skills: dict[str, Skill]) -> str:
                 optional.append(f"{p.name} ({kind})")
         if optional:
             lines.append("  optional: " + ", ".join(optional))
+        lines.append("")
+    short = [s for s in skills.values() if s.name in brief]
+    if short:
+        lines.append("## Other skills (one line each; use one only when the paper calls for it)")
+        lines += [f"- {s.name}{'' if s.runnable else ' (NOT RUNNABLE YET)'}: {_first_sentence(s.description)[:200]}" for s in short]
         lines.append("")
     return "\n".join(lines)

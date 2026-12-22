@@ -60,6 +60,9 @@ def select_top_features(
     """
     if id_col not in deg_df.columns:
         raise ValueError(f"ID column '{id_col}' not found in DEG results.")
+    if stat_col not in deg_df.columns:      # the test skills name the adjusted p-value differently
+        stat_col = next((c for c in ("padj", "adj_p_value", "adj.P.Val", "q_value", "qvalue", "FDR", "pvalue", "p_value")
+                         if c in deg_df.columns), stat_col)
     if stat_col not in deg_df.columns:
         raise ValueError(f"Statistic column '{stat_col}' not found in DEG results.")
 

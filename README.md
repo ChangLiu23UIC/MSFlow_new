@@ -185,6 +185,37 @@ A paper not yet labelled starts from the model's guess (`100-papers/guesses/<PXD
 apart from the labels so the two can be compared. Code drops a choice the paper has no words for.
 Drawn on 2026-12-21: 100 papers (2013 to 2026), all read by MinerU, all with a guess, none labelled yet.
 
+### A second reading, and the skills that came out of it
+
+All 100 papers were then read in full by Claude Fable 5.2 (20 readers, 5 papers each), which corrected the
+form and listed every statistic, processing step and plot each paper uses, each with a quote that code
+checks against the paper word for word:
+
+```bash
+python labelling/corrected.py 100-papers check      # every corrected file: choices, figure ids, quotes
+python labelling/corrected.py 100-papers install    # -> 100-papers/corrected/, which the page shows in place of Gemma's guess
+python labelling/catalogue.py 100-papers            # the methods grouped into capabilities, with the skill for each
+```
+
+Against that reading, Gemma said "has statistics" for 94 papers where 82 have them, ticked "fold change
+only" 37 times against 9, put tests from blots and qPCR onto the proteomics, and never found limma (7
+papers), Perseus permutation FDR (7) or MSstats (1). The corrections are a second opinion, not labels: a
+person still checks them on the page.
+
+The 1,728 method uses on mass spectrometry data fall into 81 capabilities. 69 of them (1,177 uses) have a
+skill that runs; 11 (492 uses) are not graph nodes (quantification and filters done inside the search
+program, tests the paper does not name, drawn pathway maps, structural mass spectrometry, custom search
+databases, phylogeny, licensed tools such as IPA); 59 uses are one-off methods. To get there, 41 skills
+were written or given their missing script, each with tests on small made-up tables that check the numbers
+against scipy, statsmodels or a case worked by hand. None has been run on a real dataset or inside a whole
+workflow yet. `skills/<name>/SKILL.md` says for each what it does not do and where it differs from the
+program it stands in for (limma, Perseus, MSstats, ROTS, ComBat, vsn, edgeR, mixOmics, the TPP package).
+
+With 77 skills the full list no longer fits Gemma's context, so the graph model is shown in full only
+the skills a spec calls for (`dag.in_full`: by analysis type and by the words of the spec) and one line for
+each of the others. The analysis reader (`msflow/analyses.py`) still names only its 15 kinds of analysis;
+widening that list to the new skills is the next step and needs the model server to test.
+
 ## Layout
 
 ```

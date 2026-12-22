@@ -151,7 +151,7 @@ def plot_volcano(
     # When the named column is absent, take the first known name that is there.
     known = {
         logfc_col: ["log2FoldChange", "log2FC", "logFC", "log2_fold_change", "log2fc"],
-        padj_col: ["padj", "adj.P.Val", "adj_pvalue", "qvalue", "q_value", "FDR", "fdr"],
+        padj_col: ["padj", "adj_p_value", "adj.P.Val", "adj_pvalue", "padj_bh", "qvalue", "q_value", "FDR", "fdr"],
     }
     found = {c: c if c in df.columns else next((k for k in known[c] if k in df.columns), c) for c in known}
     logfc_col, padj_col = found[logfc_col], found[padj_col]

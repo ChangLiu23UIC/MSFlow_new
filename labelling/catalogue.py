@@ -82,6 +82,9 @@ CAPABILITIES = [
      r"upstream kinase|inka|networkin|kea3|rokai|kinome|activation[- ]loop", "kinase-substrate-enrichment"),
     ((A, G), "sequence motif around a site (logo, motif enrichment)", r"motif|logo|sequence (context|window)|cleavage (specificity|site (pref|spec))|consensus", "sequence-logo"),
     ((A,), "Ingenuity Pathway Analysis and other licensed pathway tools", r"ingenuity|\bipa\b|metacore|pathway ?studio", "-"),
+    ((G,), "bar, dot or bubble chart of enriched terms", r"(bar|dot|bubble|heat ?map).*(enrich|\\bgo\\b|kegg|pathway|term)|"
+     r"(enrich|\\bgo\\b|kegg|pathway|term).*(bar|dot|bubble)", "enrichment-dot-plot"),
+    ((G,), "UpSet plot", r"upset", "upset-plot"),
     ((A, G), "over-representation enrichment (GO, KEGG, Reactome, domains, complexes)", r"enrich|over-?representation|gene ontology|\bgo\b|kegg|"
      r"reactome|david|panther|metascape|g:profiler|clusterprofiler|corum|cog (categor|class)|\bkog\b|functional (annotation|classif|categor)", "pathway-enrichment"),
     ((A, G), "protein interaction network (STRING, Cytoscape)", r"string|cytoscape|interaction network|\bppi\b|network|hub|cytohubba|mcode|"

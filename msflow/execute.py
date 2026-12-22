@@ -255,7 +255,8 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
                 continue
         many = [str(v).strip() for v in value] if isinstance(value, (list, tuple)) else None
         if flag in script.lists:     # the model writes "a,b,c"; the script wants a b c
-            items = many or [v.strip() for v in str(value).split(",") if v.strip()]
+            # "a,b,c", or "a b c" as the skills' own pages write it (names with spaces need the commas)
+            items = many or [v.strip() for v in (str(value).split(",") if "," in str(value) else str(value).split()) if v.strip()]
             kept = [v for v in items if not _looks_like_option(v)]
             if len(kept) < len(items):
                 notes.append(f"{name}: left out {len(items) - len(kept)} value(s) that look like options")

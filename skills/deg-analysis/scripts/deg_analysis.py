@@ -181,9 +181,8 @@ def deg_analysis(
         )
         log2fc = pd.Series(log2fc_arr, index=group1_expr.index)
     else:
-        # Calculate log2 fold change with pseudocount to avoid division by zero
-        pseudocount = 1e-9
-        log2fc = np.log2((mean2 + pseudocount) / (mean1 + pseudocount))
+        # The matrix is log2 already, so the log2 fold change is a difference of means.
+        log2fc = mean2 - mean1
 
         # Perform t-test (Welch's t-test, unequal variance)
         _, p_values = stats.ttest_ind(

@@ -1,5 +1,11 @@
 # Statistical Testing Reference
 
+> This page describes the automatic test selection (`--test auto`, the default).
+> A named test (`--test student`, `welch`, `paired_t`, `mann_whitney`,
+> `wilcoxon_signed_rank`, `anova`, `kruskal`, `rm_anova`, `friedman`), `--paired`,
+> `--alternative`, post hoc comparisons and the full list of output columns and
+> file names are described in `../SKILL.md`, which is the current reference.
+
 ## Overview
 
 Comprehensive statistical testing for proteomics data with automatic test selection based on data assumptions. The system checks for normality and equal variance, then chooses the appropriate parametric or non-parametric test.
@@ -241,8 +247,8 @@ python scripts/statistical_testing.py --input data.tsv --output_dir results \
 
 ### 4. Post-hoc Testing
 - ANOVA/Kruskal-Wallis only tell if differences exist
-- Need additional tests to identify which groups differ
-- Consider Tukey HSD (parametric) or Dunn's test (non-parametric)
+- `--posthoc tukey`, `--posthoc dunnett --control_group <name>` or `--posthoc dunn`
+  give the pairwise comparisons (see SKILL.md)
 
 ## Advanced Applications
 

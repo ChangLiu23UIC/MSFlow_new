@@ -17,7 +17,7 @@ def test_skills_load_and_know_what_can_run():
     assert found["deg-analysis"].runnable
     assert found["mzml-database-search"].runnable    # drives FragPipe
     assert found["download-pride-files"].runnable and found["tmt-reporter-quant"].runnable
-    assert not found["pca-analysis"].runnable        # no script
+    assert not found["filter-table"].runnable        # no script
     assert found["deg-analysis"].parameter("input").required
 
 
@@ -264,3 +264,20 @@ def test_a_graph_that_needs_no_tidying_is_left_alone():
           "edges": [{"source": "a", "target": "m", "label": None}, {"source": "b", "target": "m", "label": None}]}
     before = json.dumps(wf)
     assert dag.tidy(wf, {}, _skills()) == [] and json.dumps(wf) == before   # two analysis steps and a real merge stay
+
+
+def test_only_the_skills_a_spec_calls_for_are_described_in_full():
+    found = _skills()
+    spec = {"analyses": [{"type": "differential_abundance", "id": "differential", "test": "limma moderated t-test",
+                          "multiple_testing": "Benjamini-Hochberg", "evidence": "survival was not analysed"},
+                         {"type": "volcano_plot", "id": "volcano"}],
+            "processing": {"imputation": "down-shifted normal distribution", "normalization": "median"}}
+    full = dag.in_full(spec, found)
+    assert {"mzml-database-search", "impute-missing-values", "limma-differential-expression", "deg-volcano-plot"} <= full
+    assert "survival-analysis" not in full and "thermal-profiling" not in full    # the quote is not read for words
+    text = skills.describe(found, brief=set(found) - full)
+    assert "## limma-differential-expression" in text and "## thermal-profiling" not in text
+    assert "- thermal-profiling: " in text                      # still named, in one line
+    assert len(text) < 45000 < len(skills.describe(found))      # all in full no longer fits a small model
+    for names in list(dag.SKILLS_FOR_TYPE.values()) + list(dag.SKILLS_FOR_WORDS.values()):
+        assert set(names) <= set(found), names                  # every skill the tables name exists
