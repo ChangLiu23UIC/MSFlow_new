@@ -352,6 +352,9 @@ def spec_for_model(spec: dict) -> str:
     """The spec without the parts that do not shape the graph (where values came from,
     rejected values, and the numbers to check the result against)."""
     kept = {k: v for k, v in spec.items() if k not in ("sources", "conflicts", "claims")}
+    if isinstance(kept.get("dataset"), dict) and "sample_manifest" in kept["dataset"]:
+        # Review evidence can contain thousands of rows and is not a routing decision.
+        kept["dataset"] = {k: v for k, v in kept["dataset"].items() if k not in ("files", "sample_manifest")}
     if isinstance(kept.get("analyses"), list):   # the quote that shows an analysis was done is for people
         kept["analyses"] = [{k: v for k, v in a.items() if k != "evidence"} if isinstance(a, dict) else a
                             for a in kept["analyses"]]

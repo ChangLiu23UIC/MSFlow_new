@@ -407,6 +407,21 @@ function render(state) {
       </div>${sr ? sr.species_notes.map(n => `<p class="flag">${esc(n)}</p>`).join('') : ''}</section>`;
   }
   if (state.search) {
+    const m = state.search.sample_manifest;
+    if (m) {
+      html += `<section class="fact"><h3>File assignments</h3>
+        <p class="legend">Repository evidence only. Assignments do not change search routing or comparisons.</p>
+        ${m.warnings.map(w => `<p class="flag">${esc(w)}</p>`).join('')}
+        <details id="sampleRows" ${$('sampleRows')?.open ? 'open' : ''}>
+        <summary>${m.rows.length} sample rows · ${m.rows.filter(r => r.review.length).length} need review</summary>
+        <div style="overflow-wrap:anywhere">${m.rows.map(r => `
+          <p><strong>${esc(r.file)}</strong> ${esc([r.sample,r.channel].filter(Boolean).join(' · '))}<br>
+          Species · ${esc(r.species || 'Unknown')} ${chips([r.species_source])}<br>
+          Condition · ${esc(r.condition || 'Unknown')} ${chips([r.condition_source])}<br>
+          <small>${esc(r.evidence)}</small></p>
+          ${r.review.length ? `<p class="flag">${esc(r.review.join(' · '))}</p>` : ''}`).join('')}</div>
+        </details></section>`;
+    }
     html += `<section class="fact"><h3>Search settings</h3><div class="rows">` +
       state.search.rows.map(r => `<span class="k">${esc(r.label)}</span><span>${esc(r.value)} ${chips(r.sources)}</span>` +
         (r.note ? `<span class="note">${esc(r.note)}</span>` : '')).join('') +

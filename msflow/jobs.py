@@ -15,6 +15,7 @@ from typing import Callable
 import yaml
 
 from . import analyses, config, dag, execute, paper, pdf, search_params, skills, spec
+from . import samples
 
 STEPS = [("read", "Read the PDF"), ("dataset", "Find the dataset"), ("search", "Get the search settings"),
          ("analyses", "Work out the analyses"), ("build", "Draw the workflow")]
@@ -40,6 +41,14 @@ class Job:
     def write_spec(self, accession: str | None, record: dict | None, reading: dict | None = None) -> None:
         """The paper spec as far as the steps got, kept on the job and saved to disk."""
         built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record, reading)
+        mapping = (record or {}).get("sample_manifest")
+        if mapping:
+            built["dataset"]["sample_manifest"] = mapping
+            names = list(dict.fromkeys(r["file"] for r in mapping["rows"]))
+            if names:
+                built["dataset"]["files"] = names
+                built["sources"]["dataset.files"] = "PRIDE"
+                built["missing"] = [m for m in built["missing"] if m["field"] != "dataset.files"]
         self._save_spec(spec.to_yaml(built), len(built["missing"]), len(built["conflicts"]))
 
     def replace_spec(self, text: str) -> None:
@@ -89,7 +98,8 @@ class Runner:
 
     def __init__(self, read_pdf: Callable | None = None, fetch: Callable | None = None,
                  build: Callable | None = None, read_analyses: Callable | None = None,
-                 timeout: float | None = None):
+                 timeout: float | None = None, lookup_samples: Callable | None = None):
+        self.lookup_samples = lookup_samples or (samples.lookup if fetch is None else None)
         self.read_analyses = read_analyses or analyses.read
         self.read_pdf = read_pdf or (lambda path: pdf.parse_pdf(path, cache_dir=config.data_dir() / "pdf_cache"))
         self.fetch = fetch or search_params.fetch
@@ -166,6 +176,14 @@ class Runner:
             job.write_spec(accession, None)
             job.update(status="failed")
             return
+        if self.lookup_samples:
+            job.step("search", "running", "Checking PRIDE filenames and SDRF sample annotations")
+            try:
+                mapping = self.lookup_samples(accession, summary["species"])
+            except Exception as error:
+                mapping = {"rows": [], "warnings": [f"File mapping unavailable: {error}"]}
+            summary["sample_manifest"] = mapping
+            record = {**record, "sample_manifest": mapping}
         job.step("search", "done", f"Got {len(summary['rows'])} search settings")
         job.write_spec(accession, record)
         job.update(search=summary)

@@ -2,6 +2,12 @@
 
 Reproduce a proteomics paper from its PDF, then extend the analysis by chat.
 
+See [validation and four PDF accession mismatches](VALIDATION.md) for the catalogue audit.
+
+### Reviewing file assignments
+
+After search settings load, open **File assignments** to inspect PRIDE filenames, species, conditions and SDRF row references. MSFlow matches file basenames ignoring case and trailing .gz or .zip. Multiple sample rows and channels stay separate. Missing fields fall back to filename tokens such as human, mouse, ctrl and treated. Review filename guesses, conflicting values and unknowns before interpreting results. The saved YAML records the original evidence under `dataset.sample_manifest`. These annotations do not split searches or assign statistical comparisons.
+
 ## What works today
 
 1. **Read the PDF** with MinerU (`pipeline` backend) into markdown, cached by content hash.

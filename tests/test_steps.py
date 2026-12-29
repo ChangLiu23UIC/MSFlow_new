@@ -129,6 +129,19 @@ def test_upload_runs_all_three_steps(client):
     assert "PXD043814" in client.get(f"/api/papers/{job['id']}/markdown").text
 
 
+def test_sample_manifest_survives_analysis(client):
+    from msflow.samples import manifest
+    import yaml
+    client.runner.lookup_samples = lambda acc, species: manifest(["mouse_ctrl01.raw"], [])
+    job = client.post("/api/papers", files={"file": ("p.pdf", PDF, "application/pdf")}).json()
+    state = finished(client, job["id"])
+    mapping = state["search"]["sample_manifest"]
+    assert mapping["rows"][0]["condition"] == "control"
+    saved = yaml.safe_load(client.get(f"/api/papers/{job['id']}/spec").text)
+    assert saved["dataset"]["sample_manifest"] == mapping
+    assert saved["dataset"]["files"] == ["mouse_ctrl01.raw"]
+
+
 def test_not_a_pdf_is_refused(client):
     assert client.post("/api/papers", files={"file": ("p.pdf", b"hello", "application/pdf")}).status_code == 400
 
