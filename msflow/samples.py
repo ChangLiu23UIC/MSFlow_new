@@ -81,13 +81,15 @@ def parse_sdrf(text, source):
     headers = [h.strip().lower() for h in reader.fieldnames or []]
     if "comment[data file]" not in headers:
         raise ValueError("Missing comment[data file]")
+    if len(headers) > repository_metadata.MAX_COLUMNS:
+        raise ValueError(f"More than {repository_metadata.MAX_COLUMNS} columns")
     reader.fieldnames = headers
     for row in reader:
         def value(k):
             v = (row.get(k) or "").strip()[:repository_metadata.MAX_VALUE]    # a cell is a name or a label, not a text
             return "" if v.lower() in {"not available", "not applicable", "not provided", "unknown", "n/a", "na"} else v
 
-        factors = {k[13:-1][:60]: value(k) for k in headers[:repository_metadata.MAX_COLUMNS] if k.startswith("factor value[")
+        factors = {k[13:-1][:60]: value(k) for k in headers if k.startswith("factor value[")
                    and k not in ("factor value[organism]", "factor value[species]") and value(k)}
         factors = dict(list(factors.items())[:20])
         for attr in ("condition", "treatment", "disease", "phenotype", "genotype", "group"):
@@ -153,19 +155,25 @@ def manifest(files, tables, organisms=()):
         for match in matches or [{}]:
             row = {**match, "file": name}
             flags = []
+            hidden = 0
+
+            def note(message):    # every row is compared; only what is kept of the notes is limited
+                nonlocal hidden
+                if len(flags) < MAX_FLAGS:
+                    flags.append(message)
+                else:
+                    hidden += 1
             evidence = [match["evidence"]] if match.get("evidence") else []
             for other in extra:
-                if len(flags) > MAX_FLAGS or len(evidence) > MAX_FLAGS:     # enough to say the row needs review
-                    flags.append("More metadata rows for this file were not compared")
-                    break
                 if other["channel"] and other["channel"] != match.get("channel"):
                     if other["channel"] not in channels:
-                        flags.append(f"Check unmatched channel in {other['evidence']}")
+                        note(f"Check unmatched channel in {other['evidence']}")
                     continue
                 if len(matches) > 1 and not other["channel"]:
-                    flags.append(f"Check ambiguous sample in {other['evidence']}")
+                    note(f"Check ambiguous sample in {other['evidence']}")
                     continue
-                evidence.append(other["evidence"])
+                if len(evidence) < MAX_FLAGS:
+                    evidence.append(other["evidence"])
                 for field in ("species", "condition", "experiment", "sample"):
                     value = other[field]
                     if not value:
@@ -174,7 +182,9 @@ def manifest(files, tables, organisms=()):
                         row[field] = value
                         row[field + "_source"] = "PRIDE metadata"
                     elif field != "sample" and row[field].split("=", 1)[-1].casefold() != value.casefold():
-                        flags.append(f"Check {field} against {other['evidence']} ({value})")
+                        note(f"Check {field} against {other['evidence']} ({value})")
+            if hidden:
+                flags.append(f"Check {hidden} more metadata conflicts for this file (not listed)")
             if evidence:
                 row["evidence"] = "; ".join(evidence)
             for field, vocab in (("species", species), ("condition", CONDITIONS)):
@@ -194,7 +204,7 @@ def manifest(files, tables, organisms=()):
                     flags.append(f"Review {field}" if hints else f"Missing {field}")
             if len(matches) > 1:
                 flags.append("Multiple sample rows for this file")
-            row["review"] = flags[:MAX_FLAGS] + ([f"{len(flags) - MAX_FLAGS} more notes not shown"] if len(flags) > MAX_FLAGS else [])
+            row["review"] = flags
             rows.append(row)
     return {"rows": rows, "warnings": warnings}
 

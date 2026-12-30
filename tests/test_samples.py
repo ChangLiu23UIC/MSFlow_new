@@ -130,7 +130,7 @@ def test_metadata_limits_are_counted_as_read():
     assert len(long["rows"][0]["condition"]) == repository_metadata.MAX_VALUE
     many = "file\tcondition\tchannel\n" + "".join(f"a.raw\tx\tc{i}\n" for i in range(400))
     noisy = manifest(["a.raw"], [("design.tsv", many)])
-    assert len(noisy["rows"]) == 400 and all(len(r["review"]) <= samples.MAX_FLAGS + 1 for r in noisy["rows"])
+    assert len(noisy["rows"]) == 400 and all(len(r["review"]) <= samples.MAX_FLAGS + 4 for r in noisy["rows"])
     old = samples.MAX_PAIRS
     samples.MAX_PAIRS = 1000
     try:
@@ -138,3 +138,11 @@ def test_metadata_limits_are_counted_as_read():
             manifest(["a.raw"], [("design.tsv", many)])
     finally:
         samples.MAX_PAIRS = old
+    # a conflict after many agreeing rows is still seen, and still blocks
+    from msflow.sample_plan import plan
+    late = "file\tcondition\n" + "a.raw\tcontrol\n" * 60 + "a.raw\ttreated\n"
+    result = manifest(["a.raw"], [("design.tsv", late)])
+    assert any(f.startswith("Check condition") for f in result["rows"][0]["review"])
+    assert any("conflicting" in i for i in plan({"dataset": {"sample_manifest": result}})["issues"])
+    wide = "comment[data file]\t" + "\t".join(f"factor value[f{i}]" for i in range(600)) + "\na.raw\n"
+    assert any("columns" in w for w in manifest(["a.raw"], [("x.sdrf.tsv", wide)])["warnings"])
