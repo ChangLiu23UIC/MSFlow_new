@@ -309,3 +309,11 @@ def test_a_step_that_reads_many_tables_gets_one_from_each_step_that_feeds_it(lib
     assert final["status"] == "done", final["steps"]["all"]
     assert (tmp_path / "run" / "03_all" / "gathered.txt").read_text() == "one.csv two.csv"
     assert final["steps"]["all"]["wiring"] == ["inputs = 01_one/one.csv, 02_two/two.csv"]
+
+
+def test_assignment_block_prevents_execution(lib, tmp_path):
+    first = node("table", "make-table")
+    first["sample_block"] = "Conflicting assignments"
+    final = go(lib, tmp_path, [first, node("twice", "double")], [("table", "twice")])
+    assert final["steps"]["table"]["state"] == final["steps"]["twice"]["state"] == "blocked"
+    assert final["steps"]["table"]["detail"] == "Conflicting assignments"

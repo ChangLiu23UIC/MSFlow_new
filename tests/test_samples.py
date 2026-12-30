@@ -29,3 +29,25 @@ def test_partial_sdrf(monkeypatch):
     row = lookup("PXD000001", [])["rows"][0]
     assert row["species_source"] == "SDRF"
     assert row["condition_source"] == "filename" and row["condition"] == "treated"
+
+
+def test_assignment_conflicts_and_species_do_not_pool():
+    from msflow.sample_plan import plan
+    table = HEADER + "s1\tmouse_ctrl.raw\tHomo sapiens\tcontrol\t\n"
+    mapping = manifest(["mouse_ctrl.raw", "mouse_trt.raw"], [("a.sdrf.tsv", table)])
+    spec = {"dataset": {"sample_manifest": mapping}}
+    issues = " ".join(plan(spec)["issues"])
+    assert "conflicting" in issues and "species" in issues
+    assert plan({"dataset": {"sample_manifest": {"rows": []}}})["issues"]
+    assert plan({"dataset": {}}) is None
+
+
+def test_explicit_sdrf_experiment_overrides_filename():
+    from msflow.sample_plan import plan
+    text = HEADER.strip() + "\tcomment[experiment]\n"
+    text += "a\tMSQ1_ctrl.raw\tHomo sapiens\tcontrol\t\tstudy A\n"
+    text += "b\tMSQ2_trt.raw\tHomo sapiens\ttreated\t\tstudy A\n"
+    mapping = manifest(["MSQ1_ctrl.raw", "MSQ2_trt.raw"], [("a.sdrf.tsv", text)])
+    result = plan({"dataset": {"sample_manifest": mapping}})
+    assert result["summary"]["control"]["experiment"] == "study A"
+    assert not result["issues"]

@@ -52,6 +52,7 @@ def parse_sdrf(text, source):
                 factors.setdefault(attr, value(f"characteristics[{attr}]"))
         if value("comment[data file]"):
             yield {"file": basename(value("comment[data file]")), "sample": value("source name"),
+                   "experiment": value("comment[experiment]") or value("characteristics[experiment]"),
                    "channel": value("comment[label]"), "evidence": f"{source} row {reader.line_num}",
                    "species": value("characteristics[organism]") or value("factor value[organism]"),
                    "condition": ", ".join(f"{k}={v}" for k, v in factors.items())}

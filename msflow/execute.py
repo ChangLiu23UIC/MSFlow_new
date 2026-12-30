@@ -312,6 +312,9 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
         if unfinished:
             tell(step_id, state="blocked", detail=f"Not run, because {', '.join(unfinished)} did not finish.")
             continue
+        if node.get("sample_block"):
+            tell(step_id, state="blocked", detail=node["sample_block"])
+            continue
         folder.mkdir(parents=True, exist_ok=True)
         script = script_for(Path(skills_dir) / skill.name) if skill and skill.runnable else None
         if not script:

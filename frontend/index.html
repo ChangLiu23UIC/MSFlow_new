@@ -350,6 +350,7 @@ function detail(wf) {
   box.innerHTML = `<h3>${esc(n.title)}</h3><p class="what">${esc(n.description || 'No description.')}</p>${runPart(n.id)}${steps()[n.id] ? '<h4>The step as drawn</h4>' : ''}<div class="rows">
     <span class="k">Skill</span><span>${esc(n.skill)}${n.runnable === false ? ` <span class="src weak">not runnable yet</span>` : ''}</span>
     ${n.runnable === false && n.why_not_runnable ? `<span class="note">${esc(n.why_not_runnable)}</span>` : ''}
+    ${n.sample_block ? `<span class="k">Blocked</span><span class="flag">${esc(n.sample_block)}</span>` : ''}
     ${n.covers ? `<span class="k">Reproduces</span><span>${esc(n.covers)}</span>` : ''}
     ${feeds.length ? `<span class="k">Reads from</span><span>${esc(feeds.join(', '))}</span>` : ''}
     ${params.map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join('')}
@@ -410,7 +411,7 @@ function render(state) {
     const m = state.search.sample_manifest;
     if (m) {
       html += `<section class="fact"><h3>File assignments</h3>
-        <p class="legend">Repository evidence only. Assignments do not change search routing or comparisons.</p>
+        <p class="legend">Original repository evidence. Rebuild from the edited Spec to update workflow groups and matrix columns. Check filename guesses before running.</p>
         ${m.warnings.map(w => `<p class="flag">${esc(w)}</p>`).join('')}
         <details id="sampleRows" ${$('sampleRows')?.open ? 'open' : ''}>
         <summary>${m.rows.length} sample rows · ${m.rows.filter(r => r.review.length).length} need review</summary>

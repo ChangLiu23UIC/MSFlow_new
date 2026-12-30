@@ -25,7 +25,7 @@ from typing import Callable
 import requests
 import yaml
 
-from . import config
+from . import config, sample_plan
 from .execute import is_input, is_output
 from .skills import Skill, describe, load
 
@@ -68,6 +68,9 @@ Rules:
 - A sample of several organisms still has ONE database and ONE search: a single
   download-fasta node with all the organisms in `organism`, separated by commas. Never
   one database or one search per organism.
+- When dataset.file_groups exists, use only its keys for group references. Python supplies
+  group_dict and sample_columns. File counts are not biological replicate counts.
+  Do not combine experiments or species, or invent comparisons for unmatched paper labels.
 - Every node must be joined to the graph by at least one edge.
 - If no skill does a step exactly, use the closest one and say in the node's
   description what differs from the paper. If nothing is close, leave the step out.
@@ -201,6 +204,7 @@ class Builder:
     finished: bool = False
     rejected: int = 0    # tool calls answered with an error
     data_only: bool = False    # the spec lists no analyses: only DATA_SKILLS may be used
+    has_file_groups: bool = False
 
     def _node(self, node_id: str) -> dict | None:
         return next((n for n in self.nodes if n["id"] == node_id), None)
@@ -237,6 +241,8 @@ class Builder:
                   for k, v in parameters.items() if k in known}
         for p in found.parameters:
             wired = is_input(p.name) or is_output(p.name)     # file paths are set when the workflow runs
+            if self.has_file_groups and p.name == "group_dict" and skill != "tmt-irs-normalization":
+                continue
             if p.required and not wired and not values.get(p.name, "").strip() and p.default is None:
                 problems.append(f"required parameter '{p.name}' is missing ({p.description})")
             if p.values and p.name in values and values[p.name] not in p.values:
@@ -353,8 +359,22 @@ def spec_for_model(spec: dict) -> str:
     rejected values, and the numbers to check the result against)."""
     kept = {k: v for k, v in spec.items() if k not in ("sources", "conflicts", "claims")}
     if isinstance(kept.get("dataset"), dict) and "sample_manifest" in kept["dataset"]:
-        # Review evidence can contain thousands of rows and is not a routing decision.
+        # Keep the full manifest local. The graph needs group labels and counts.
         kept["dataset"] = {k: v for k, v in kept["dataset"].items() if k not in ("files", "sample_manifest")}
+        mapping = sample_plan.plan(spec)
+        if mapping:
+            kept["dataset"]["file_groups"] = mapping["summary"]
+            kept["dataset"]["assignment_notes"] = mapping["issues"] + mapping["review"]
+            design = dict(kept.get("design") or {})
+            labels = {v["condition"].casefold(): k for k, v in mapping["summary"].items()}
+            aliases = {k: labels[str(v).casefold()] for k, v in (design.get("conditions") or {}).items()
+                       if str(v).casefold() in labels and not mapping["issues"]}
+            design["conditions"] = {k: v["condition"] for k, v in mapping["summary"].items()}
+            design["comparisons"] = [
+                {**c, "numerator": aliases[c["numerator"]], "denominator": aliases[c["denominator"]]}
+                for c in design.get("comparisons") or []
+                if c.get("numerator") in aliases and c.get("denominator") in aliases]
+            kept["design"] = design
     if isinstance(kept.get("analyses"), list):   # the quote that shows an analysis was done is for people
         kept["analyses"] = [{k: v for k, v in a.items() if k != "evidence"} if isinstance(a, dict) else a
                             for a in kept["analyses"]]
@@ -526,6 +546,7 @@ def tidy(workflow: dict, spec: dict, skills: dict[str, Skill]) -> list[str]:
         edges[:] = [e for e in edges if node["id"] not in (e["source"], e["target"])]
         nodes[:] = [n for n in nodes if n is not node]
         notes.append(f"the merge step '{node['id']}' was taken out: it had one table to merge")
+    notes.extend(sample_plan.bind(nodes, spec, skills))
     return notes
 
 
@@ -538,7 +559,7 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
     graph is returned with what is wrong. `on_change` gets the graph after each accepted call.
     """
     data_only = not spec.get("analyses")
-    builder = Builder(skills, data_only=data_only)
+    builder = Builder(skills, data_only=data_only, has_file_groups=bool(sample_plan.plan(spec)))
     shown = {name: s for name, s in skills.items() if name in DATA_SKILLS} if data_only else skills
     messages = [
         {"role": "system", "content": PROMPT.format(skills=describe(shown, brief=set(shown) - in_full(spec, shown)))},

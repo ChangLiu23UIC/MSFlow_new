@@ -6,7 +6,9 @@ See [validation and four PDF accession mismatches](VALIDATION.md) for the catalo
 
 ### Reviewing file assignments
 
-After search settings load, open **File assignments** to inspect PRIDE filenames, species, conditions and SDRF row references. MSFlow matches file basenames ignoring case and trailing .gz or .zip. Multiple sample rows and channels stay separate. Missing fields fall back to filename tokens such as human, mouse, ctrl and treated. Review filename guesses, conflicting values and unknowns before interpreting results. The saved YAML records the original evidence under `dataset.sample_manifest`. These annotations do not split searches or assign statistical comparisons.
+After search settings load, open **File assignments** to inspect PRIDE filenames, species, conditions and SDRF row references. MSFlow matches file basenames ignoring case and trailing .gz or .zip. Multiple sample rows and channels stay separate. Missing fields fall back to filename tokens such as human, mouse, ctrl and treated.
+
+Workflow generation uses `dataset.sample_manifest.rows` to supply matrix columns and JSON sample groups. Review filename guesses before running. The Spec editor accepts `experiment` on each row to override inferred MSQ identifiers, `include: false` to exclude a row from downstream groups, and `confirmed: true` after resolving a filename conflict. Rebuild after editing. Download and database search still use the full dataset. Mixed experiments or species, unresolved conditions, duplicate columns and unsupported channels block affected steps. File counts alone cannot establish independent biological replication or pairing.
 
 ## What works today
 

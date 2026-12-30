@@ -281,3 +281,43 @@ def test_only_the_skills_a_spec_calls_for_are_described_in_full():
     assert len(text) < 45000 < len(skills.describe(found))      # all in full no longer fits a small model
     for names in list(dag.SKILLS_FOR_TYPE.values()) + list(dag.SKILLS_FOR_WORDS.values()):
         assert set(names) <= set(found), names                  # every skill the tables name exists
+
+
+def test_build_groups_from_filenames_without_model_group_dict():
+    from msflow.samples import manifest
+    names = ["mouse_trt1.raw", "mouse_ctrl1.raw", "mouse_ctrl2.raw", "mouse_trt2.raw"]
+    spec = {"dataset": {"sample_manifest": manifest(names, [])},
+            "analyses": [{"type": "differential_abundance"}],
+            "design": {"conditions": {"c1": "knockdown"}, "comparisons": []}}
+    assert "knockdown" not in dag.spec_for_model(spec)
+    result = dag.build(spec, _skills(), ask=_script(
+        ("add_node", {"id": "norm", "skill": "normalize-matrix", "title": "Normalize", "parameters": {}}),
+        ("add_node", {"id": "test", "skill": "statistical-testing", "title": "Test", "parameters": {}}),
+        ("add_edge", {"source": "norm", "target": "test"}),
+        ("finish_workflow", {})))
+    assert result["ok"], result
+    norm, test = result["workflow"]["nodes"]
+    assert "sample_block" not in test
+    assert norm["parameters"]["sample_columns"].split(",") == [n[:-4] for n in names]
+    assert json.loads(test["parameters"]["group_dict"]) == {
+        "control": ["mouse_ctrl1", "mouse_ctrl2"], "treated": ["mouse_trt1", "mouse_trt2"]}
+    assert test["parameters"]["control_group"] == "control"
+
+
+def test_pxd038364_distinct_experiments_and_no_pooled_test():
+    from msflow import sample_plan
+    rows = [{"file": f"{prefix}_{sample}.raw", "species": "Homo sapiens",
+             "condition": "phenotype=" + label}
+            for prefix, sample, label in [("FL1109_MSQ1657", "S1", "WT BiFC"),
+                                          ("FL1109_MSQ1657", "S2", "deltaGG control"),
+                                          ("QE1176_MSQ1742", "Synuclein", "WT BiFC"),
+                                          ("QE1176_MSQ1742", "GFP", "GFP control")]]
+    spec = {"dataset": {"sample_manifest": {"rows": rows}}}
+    node = {"skill": "statistical-testing", "id": "test", "parameters": {"group_dict": "c1:WT,c2:KO"}}
+    sample_plan.bind([node], spec, _skills())
+    assert len(json.loads(node["parameters"]["group_dict"])) == 4
+    assert "experiment" in node["sample_block"]
+    rows[2]["include"] = rows[3]["include"] = False
+    sample_plan.bind([node], spec, _skills())
+    assert "Insufficient" in node["sample_block"]
+    assert len(json.loads(node["parameters"]["group_dict"])) == 2
