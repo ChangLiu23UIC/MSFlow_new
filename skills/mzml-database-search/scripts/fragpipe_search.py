@@ -75,7 +75,7 @@ MASSES = {
     "phospho": 79.96633, "phosphorylation": 79.96633,
     "deamidated": 0.98402, "deamidation": 0.98402,
     "methyl": 14.01565, "dimethyl": 28.0313, "trimethyl": 42.04695,
-    "glygly": 114.04293, "ubiquitin": 114.04293, "ubiquitination": 114.04293, "ubiquitylation": 114.04293,
+    "glygly": 114.04293, "gg": 114.04293, "digly": 114.04293, "ubiquitin": 114.04293, "ubiquitination": 114.04293, "ubiquitylation": 114.04293,
     "carbamyl": 43.00581, "carbamylation": 43.00581, "nem": 125.04768, "n-ethylmaleimide": 125.04768,
     "propionamide": 71.03711, "methylthio": 45.98772, "mmts": 45.98772,
     "tmt": 229.16293, "tmt6plex": 229.16293, "tmt10plex": 229.16293, "tmt11plex": 229.16293, "tmt6": 229.16293,

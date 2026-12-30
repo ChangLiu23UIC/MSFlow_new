@@ -36,6 +36,9 @@ def test_modifications_are_read_by_name_site_and_mass():
     assert search.site_code("N-term Q", True) == ("nQ", "") and search.site_code("Any N-term", True) == ("n^", "")
     mods, unknown = search.parse_mods("Gln->pyro-Glu (N-term Q), Succinyl (K), HexNAc (ST)")
     assert [m[0] for m in mods] == [-17.0265, 100.016044, 203.079373] and not unknown
+    # Unimod and SDRF files call the ubiquitin remnant "GG"
+    mods, unknown = search.parse_mods("GG (K), GlyGly (K)")
+    assert [m[0] for m in mods] == [114.04293, 114.04293] and not unknown
 
 
 def test_tolerance_units():
