@@ -100,6 +100,8 @@ def parse_sdrf(text, source):
                    "condition": ", ".join(f"{k}={v}" for k, v in factors.items())}
 
 
+MAX_PAIRS = 2_000_000      # sample rows x metadata rows compared over the whole manifest
+MAX_FLAGS = 50             # review notes kept for one row
 MAX_ROWS_PER_FILE = 500    # rows of metadata tables naming one file: the work below is rows x channels
 
 
@@ -132,6 +134,7 @@ def manifest(files, tables, organisms=()):
     for organism in organisms:
         species.setdefault(organism, "")
     rows = []
+    pairs = 0
     keys = {key(f) for f in files}
     if metadata.keys() - keys:
         warnings.append(f"{len(metadata.keys() - keys)} metadata filenames did not uniquely match PRIDE files.")
@@ -143,11 +146,16 @@ def manifest(files, tables, organisms=()):
         if not matches and extra:
             matches = [{"channel": channel} for channel in dict.fromkeys(r["channel"] for r in extra)]
         channels = {m.get("channel") for m in matches}
+        pairs += max(len(matches), 1) * len(extra)
+        if pairs > MAX_PAIRS:
+            raise ValueError("The metadata tables hold too many rows per file to compare")
         for match in matches or [{}]:
             row = {**match, "file": name}
             flags = []
             evidence = [match["evidence"]] if match.get("evidence") else []
             for other in extra:
+                if len(flags) > MAX_FLAGS * 4:     # enough to say the row needs review
+                    break
                 if other["channel"] and other["channel"] != match.get("channel"):
                     if other["channel"] not in channels:
                         flags.append(f"Check unmatched channel in {other['evidence']}")
@@ -184,7 +192,7 @@ def manifest(files, tables, organisms=()):
                     flags.append(f"Review {field}" if hints else f"Missing {field}")
             if len(matches) > 1:
                 flags.append("Multiple sample rows for this file")
-            row["review"] = flags
+            row["review"] = flags[:MAX_FLAGS] + ([f"{len(flags) - MAX_FLAGS} more notes not shown"] if len(flags) > MAX_FLAGS else [])
             rows.append(row)
     return {"rows": rows, "warnings": warnings}
 

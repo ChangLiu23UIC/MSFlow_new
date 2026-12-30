@@ -125,3 +125,14 @@ def test_metadata_limits_are_counted_as_read():
     table = "file\tcondition\tchannel\n" + "".join(f"a.raw\tx\tc{i}\n" for i in range(samples.MAX_ROWS_PER_FILE + 1))
     result = manifest(["a.raw"], [("design.tsv", table)])
     assert any("rows for one file" in w for w in result["warnings"])
+
+    many = "file\tcondition\tchannel\n" + "".join(f"a.raw\tx\tc{i}\n" for i in range(400))
+    noisy = manifest(["a.raw"], [("design.tsv", many)])
+    assert len(noisy["rows"]) == 400 and all(len(r["review"]) <= samples.MAX_FLAGS + 1 for r in noisy["rows"])
+    old = samples.MAX_PAIRS
+    samples.MAX_PAIRS = 1000
+    try:
+        with pytest.raises(ValueError):
+            manifest(["a.raw"], [("design.tsv", many)])
+    finally:
+        samples.MAX_PAIRS = old
