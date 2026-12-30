@@ -129,6 +129,10 @@ DATA_SKILLS = {"download-pride-files", "download-fasta", "add-reverse-decoys", "
 # There are more skills than a small model's context holds in full. The ones a spec is likely to
 # need are described in full, the rest in a line each: the steps that prepare a matrix, the skills
 # for each kind of analysis the spec lists, and the skills whose words the spec uses.
+# The skills that test for a difference between groups. When the spec lists analyses but no
+# differential test, none of these may be used: a model with an enrichment or a plot to feed
+# puts a test in front of it that the paper never ran.
+TEST_SKILLS = sample_plan.TESTS | {"deg-analysis", "rots-differential", "spectral-count-test"}
 PREPARE_SKILLS = {"log2-transform", "normalize-matrix", "impute-missing-values", "filter-valid-values", "merge-tables"}
 SKILLS_FOR_TYPE = {
     "differential_abundance": ["deg-analysis", "statistical-testing", "group-fold-change"],
@@ -205,6 +209,7 @@ class Builder:
     rejected: int = 0    # tool calls answered with an error
     data_only: bool = False    # the spec lists no analyses: only DATA_SKILLS may be used
     has_file_groups: bool = False
+    no_test: bool = False      # the spec lists no differential test: TEST_SKILLS may not be used
 
     def _node(self, node_id: str) -> dict | None:
         return next((n for n in self.nodes if n["id"] == node_id), None)
@@ -224,6 +229,10 @@ class Builder:
         if self.data_only and skill in self.skills and skill not in DATA_SKILLS:
             return (f"Error: '{skill}' is an analysis step, and the spec lists no analyses. The workflow ends at "
                     "the search result. Leave this step out and go on.")
+        if self.no_test and skill in TEST_SKILLS:
+            return (f"Error: '{skill}' is a statistical test, and the spec lists no differential test: the paper "
+                    "did not run one. Leave this step out. To compare groups without a test use "
+                    "group-fold-change, and connect later steps to that or to the protein table.")
         found = self.skills.get(skill)
         if not found:
             return f"Error: unknown skill '{skill}'. The skills are: {', '.join(self.skills)}."
@@ -559,7 +568,8 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
     graph is returned with what is wrong. `on_change` gets the graph after each accepted call.
     """
     data_only = not spec.get("analyses")
-    builder = Builder(skills, data_only=data_only, has_file_groups=bool(sample_plan.plan(spec)))
+    no_test = not any(isinstance(a, dict) and a.get("type") == "differential_abundance" for a in spec.get("analyses") or [])
+    builder = Builder(skills, data_only=data_only, has_file_groups=bool(sample_plan.plan(spec)), no_test=no_test)
     shown = {name: s for name, s in skills.items() if name in DATA_SKILLS} if data_only else skills
     messages = [
         {"role": "system", "content": PROMPT.format(skills=describe(shown, brief=set(shown) - in_full(spec, shown)))},

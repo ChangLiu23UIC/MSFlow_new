@@ -182,6 +182,27 @@ def test_a_spec_with_no_analyses_gets_no_analysis_steps():
     assert "## deg-analysis" in seen["system"] and "lists no analyses" not in seen["user"]
 
 
+def test_no_test_step_when_the_paper_ran_none():
+    """An enrichment or a plot does not bring a differential test with it (PXD038364: limma on 1 v 1)."""
+    b = dag.Builder(_skills(), no_test=True)
+    for skill in ("limma-differential-expression", "deg-analysis", "statistical-testing"):
+        assert "did not run one" in b.add_node(id="test", skill=skill, parameters={})
+    assert not b.nodes and dag.TEST_SKILLS <= set(_skills())
+    assert "did not run one" not in b.add_node(id="ratio", skill="group-fold-change", parameters={})
+    assert "did not run one" not in dag.Builder(_skills()).add_node(id="test", skill="deg-analysis", parameters={})
+
+    made = []
+    real = dag.Builder
+    try:
+        dag.Builder = lambda *a, **k: made.append(k) or real(*a, **k)
+        ask = lambda messages, tools: {"content": "", "tool_calls": []}
+        dag.build({"analyses": [{"id": "enrichment", "type": "pathway_enrichment"}]}, _skills(), ask=ask)
+        dag.build({"analyses": [{"id": "differential", "type": "differential_abundance"}]}, _skills(), ask=ask)
+    finally:
+        dag.Builder = real
+    assert [k["no_test"] for k in made] == [True, False]
+
+
 def test_search_settings_come_from_the_spec_not_from_the_model():
     spec = {"design": {"quantification": {"strategy": "LFQ", "plex": None}},
             "search": {"mode": "DIA", "enzyme": "Trypsin", "missed_cleavages": 2,
