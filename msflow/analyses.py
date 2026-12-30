@@ -321,6 +321,7 @@ def add_panels(found: dict, figures_read: list[dict]) -> None:
         test = "differential"
         analyses_.insert(0, {"id": test, "type": "differential_abundance", "needs": ["processing"],
                              "note": "not described on its own; implied by the volcano plot"})
+    _volcano_needs_a_test(analyses_)
     for a in analyses_:
         if a["type"] in ("volcano_plot", "venn_diagram") and test:
             a["needs"] = [test]
@@ -354,6 +355,44 @@ def _number(value) -> float | int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
     return int(value) if float(value).is_integer() else value
+
+
+# A paper names its tests once, often for its blots and microscopy, and a model puts them on the
+# proteomics. A test is kept on the mass spectrometry data unless every paragraph that names it is
+# about other experiments.
+_TEST_NAMES = [re.compile(w, re.I) for w in (
+    r"analysis of variance|anova", r"t[- ]?tests?\b", r"tukey", r"kruskal", r"wilcoxon|mann[- ]whitney", r"welch",
+    r"dunnett", r"bonferroni", r"benjamini", r"\bholm\b", r"sidak", r"permutation", r"limma", r"msstats",
+    r"\brots\b", r"\bsam\b", r"fisher", r"chi-?square", r"friedman")]
+_MASS_SPEC = re.compile(
+    r"mass spectrom|proteom|peptide|\blfq\b|label[- ]free|\btmt\b|itraq|silac|maxquant|perseus|msstats|limma|"
+    r"spectronaut|dia-nn|fragpipe|proteome discoverer|lc[-– ]ms|ms/ms|spectral count|volcano|"
+    r"\bproteins\b|protein (abundance|intensit|group|level|quantif|expression|ratio)|\babundances?\b|"
+    r"log[ -]?2? ?ratios?|injection replicate", re.I)
+_OTHER_ASSAY = re.compile(
+    r"graphpad|prism|blot|densitometr|microscop|colocali|fluorescen|immunostain|immunohisto|qpcr|rt-pcr|"
+    r"viability|luciferase|imagej|\bfiji\b|flow cytometry|elisa|pearson.s coefficient|time course", re.I)
+_RATIO = re.compile(r"fold[- ]?change|\bratios?\b|differential", re.I)
+
+
+def test_is_elsewhere(named: str, paper_text: str) -> bool:
+    """Whether the paper names this test only where it writes about experiments other than mass
+    spectrometry: no sentence that names it, nor the one before or after, is about the mass
+    spectrometry data, and a paragraph that names it is about another kind of experiment.
+    False when it cannot be told: a test is taken off only on evidence."""
+    tests = [t for t in _TEST_NAMES if t.search(named or "")]
+    if not tests:
+        return False
+    elsewhere = False
+    for block in re.split(r"\n\s*\n", _body(paper_text)):
+        sentences = re.split(r"(?<=[.!?;])\s+|\n+", block)
+        for at, sentence in enumerate(sentences):
+            if not any(t.search(sentence) for t in tests):
+                continue
+            if _MASS_SPEC.search(" ".join(sentences[max(0, at - 1):at + 2])):
+                return False
+            elsewhere = elsewhere or bool(_OTHER_ASSAY.search(block))
+    return elsewhere
 
 
 _SEARCH_FDR = re.compile(r"\bfdrs?\b|false[\s-]+discovery[\s-]+rate", re.I)
@@ -417,6 +456,20 @@ def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
         for key in ("reported_in", "evidence"):
             if _text(a.get(key)):
                 entry[key] = _text(a[key])[:240]
+        named = " ".join(entry.get(k, "") for k in ("test", "multiple_testing"))
+        elsewhere = test_is_elsewhere(named, paper_text)
+        if elsewhere:
+            dropped.append(f"the test '{named.strip()}': the paper names it for other experiments, "
+                           "not for its mass spectrometry data")
+            for key in ("test", "multiple_testing", "alpha"):
+                entry.pop(key, None)
+        if elsewhere and kind == "differential_abundance":
+            if not any(_MASS_SPEC.search(b) and _RATIO.search(b) for b in re.split(r"\n\s*\n", _body(paper_text))):
+                dropped.append("differential_abundance: the paper compares nothing in its mass spectrometry data")
+                del renamed[_slug(a.get("id"), "")]
+                continue
+            entry["fold_change_only"] = True
+            entry["note"] = "fold change only: the paper names no test for its mass spectrometry data"
         analyses.append(entry)
 
     for kind in _IN_CAPTIONS if caption_backstop else ():
@@ -432,6 +485,7 @@ def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
     if any(a["type"] == "volcano_plot" for a in analyses) and not any(a["type"] == "differential_abundance" for a in analyses):
         analyses.append({"id": "differential", "type": "differential_abundance", "needs": [],
                          "note": "not described on its own; implied by the volcano plot"})
+    _volcano_needs_a_test(analyses)
     analyses.sort(key=lambda a: a["type"] != "differential_abundance")    # the test first; the rest keep their order
     test = next((a["id"] for a in analyses if a["type"] == "differential_abundance"), None)
     ids = [a["id"] for a in analyses]
@@ -443,6 +497,14 @@ def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
             a["needs"] = [test]
     return {"processing": processing, "conditions": conditions or None, "comparisons": comparisons or None,
             "analyses": analyses or None, "dropped": dropped}
+
+
+def _volcano_needs_a_test(analyses: list[dict]) -> None:
+    """A volcano plot of the proteins is drawn from a test, even when the paper names none for them."""
+    if any(a["type"] == "volcano_plot" for a in analyses):
+        for a in analyses:
+            if a.pop("fold_change_only", None):
+                a["note"] = "the test is not named for the mass spectrometry data; implied by the volcano plot"
 
 
 def drop_unused_design(found: dict) -> None:

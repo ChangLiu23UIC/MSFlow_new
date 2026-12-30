@@ -166,3 +166,52 @@ def test_a_legend_whose_panels_are_on_their_own_lines_is_read_whole():
     assert found["Fig. 4"].startswith("The autophagic intake") and "(B and C) Fluorescence" in found["Fig. 4"]
     assert found["Fig. 4"].endswith("mass spectrometry analyses of the sorted vesicles.")
     assert found["Fig. 5"] == "Short title (A) Volcano plot of the proteins quantified in both conditions."
+
+
+BLOTS = """# A Paper
+
+## Mass spectrometry and data analysis
+
+Data analysis was performed in MaxQuant. Peptide signals were summarized into ratios for each protein, yielding a fold change value.
+
+## Statistical analysis
+
+All statistical analyses were performed using GraphPad Prism 8. For normally distributed data, one-way analysis of variance (ANOVA) was used.
+
+Fig. 4. Degradation over time. (C) Western blot quantified by two-way ANOVA followed by Tukey\u2019s multiple comparison test.
+"""
+
+
+def test_a_test_named_for_blots_is_not_put_on_the_mass_spectrometry_data():
+    """PXD038364: ANOVA and Tukey are for the blots; the proteomics has fold changes only."""
+    wrong = {"type": "differential_abundance", "test": "one-way analysis of variance (ANOVA)",
+             "multiple_testing": "Tukey\u2019s multiple comparison test", "alpha": 0.05}
+    found = analyses.clean(reply(wrong), BLOTS, caption_backstop=False)
+    entry = found["analyses"][0]
+    assert "test" not in entry and "multiple_testing" not in entry and "alpha" not in entry
+    assert entry["fold_change_only"] and any("other experiments" in d for d in found["dropped"])
+
+    nothing = BLOTS.replace("summarized into ratios for each protein, yielding a fold change value", "summed")
+    assert analyses.clean(reply(wrong), nothing, caption_backstop=False)["analyses"] is None
+
+    kept = analyses.clean(reply({"type": "differential_abundance", "test": "limma"}), PAPER)["analyses"][0]
+    assert kept["test"] == "limma" and "fold_change_only" not in kept
+    plain = "## Statistics\n\nSignificance was assessed with a two-sided t-test."          # cannot be told: kept
+    assert analyses.clean(reply({"type": "differential_abundance", "test": "t-test"}), plain)["analyses"][0]["test"] == "t-test"
+    both = BLOTS.replace("one-way analysis of variance (ANOVA) was used", "ANOVA was used for blots and for protein abundance")
+    assert "test" in analyses.clean(reply(wrong), both, caption_backstop=False)["analyses"][0]
+
+    other = analyses.clean(reply({**wrong, "type": "identification_summary"}), BLOTS + "\nProteins were identified.", caption_backstop=False)
+    assert "test" not in other["analyses"][0]                      # on any kind of analysis
+
+    volcano = analyses.clean(reply(wrong, {"type": "volcano_plot"}), BLOTS + "\nFig. 5. Volcano plot of the pull-down.", caption_backstop=False)
+    assert "fold_change_only" not in volcano["analyses"][0] and volcano["analyses"][1]["needs"] == ["differential"]
+
+    asked = []
+    real = dag.Builder
+    try:
+        dag.Builder = lambda *a, **k: asked.append(k) or real(*a, **k)
+        dag.build({"analyses": found["analyses"]}, dag.load(dag.config.skills_dir()), ask=lambda messages, tools: {"content": "", "tool_calls": []})
+    finally:
+        dag.Builder = real
+    assert asked[0]["no_test"] is True

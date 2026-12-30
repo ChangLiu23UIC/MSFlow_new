@@ -568,7 +568,8 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
     graph is returned with what is wrong. `on_change` gets the graph after each accepted call.
     """
     data_only = not spec.get("analyses")
-    no_test = not any(isinstance(a, dict) and a.get("type") == "differential_abundance" for a in spec.get("analyses") or [])
+    no_test = not any(isinstance(a, dict) and a.get("type") == "differential_abundance" and not a.get("fold_change_only")
+                      for a in spec.get("analyses") or [])
     builder = Builder(skills, data_only=data_only, has_file_groups=bool(sample_plan.plan(spec)), no_test=no_test)
     shown = {name: s for name, s in skills.items() if name in DATA_SKILLS} if data_only else skills
     messages = [
