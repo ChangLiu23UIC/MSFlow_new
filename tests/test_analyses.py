@@ -92,7 +92,7 @@ def test_ids_order_needs_and_values_are_put_right():
         {"type": "differential_abundance", "id": "TPP abundance", "needs": ["nonsense"], "comparison": "abundance",
          "test": "limma", "multiple_testing": "not stated", "alpha": 0},
         {"type": "volcano_plot", "id": "again"},
-        processing={"software": "MaxQuant", "normalization": "vsn", "log_transform": "null", "filters": ["reverse hits", ""]},
+        processing={"software": "MaxQuant", "normalization": "vsn", "log_transform": "null", "filters": ["reverse hits", "", "Protein and peptide false discovery rates (FDRs) (set to 1%)", "1% FDR"]},
         conditions=[{"id": "Drug", "description": "drug-treated"}, {"id": "DMSO", "description": "vehicle"}],
         comparisons=[{"id": "x", "numerator": "Drug", "denominator": "DMSO"}, {"id": "y", "numerator": "Drug", "denominator": "Drug"}],
     ), PAPER)

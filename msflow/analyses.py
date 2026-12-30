@@ -356,6 +356,9 @@ def _number(value) -> float | int | None:
     return int(value) if float(value).is_integer() else value
 
 
+_SEARCH_FDR = re.compile(r"\bfdrs?\b|false[\s-]+discovery[\s-]+rate", re.I)
+
+
 def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
     """The model's answer with everything code can check, checked.
 
@@ -369,7 +372,8 @@ def clean(reply: dict, paper_text: str, caption_backstop: bool = True) -> dict:
     text = _body(paper_text).lower()
     raw = reply.get("processing") if isinstance(reply.get("processing"), dict) else {}
     processing = {k: _text(raw.get(k)) for k in ("software", "quantity", "normalization", "log_transform", "imputation")}
-    filters = [f for f in (_text(x) for x in raw.get("filters") or []) if f]
+    # An identification FDR is applied inside the search (spec `search.fdr`); listed here it becomes a filter step.
+    filters = [f for f in (_text(x) for x in raw.get("filters") or []) if f and not _SEARCH_FDR.search(f)]
     processing["filters"] = filters or None
     if not any(processing.values()):
         processing = None
