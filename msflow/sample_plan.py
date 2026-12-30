@@ -41,8 +41,10 @@ def plan(spec):
         strata.add((species.casefold(), experiment.casefold()))
         if not condition or " / " in condition or " / " in species:
             issues.append("Resolve missing or ambiguous file assignments")
-        if not row.get("confirmed") and any(flag.startswith("Check ") for flag in row.get("review", [])):
-            issues.append("Resolve conflicting SDRF and filename evidence")
+        if not row.get("confirmed") and row.get("condition_source") == "filename" and not row.get("paper_evidence"):
+            issues.append("Confirm filename conditions against the paper's MS experiment")
+        elif not row.get("confirmed") and any(flag.startswith("Check ") for flag in row.get("review", [])):
+            issues.append("Resolve conflicting sample metadata or filename evidence")
         if not row.get("confirmed") and "filename" in (row.get("condition_source"), row.get("species_source")):
             hints.append("Review filename-inferred assignments")
         if not species:

@@ -1,0 +1,60 @@
+﻿"""Read explicit file assignments in PRIDE sample sheets and design tables."""
+import csv
+import io
+import re
+import zipfile
+
+
+def candidate(name, category):
+    return (bool(re.search(r"\.(csv|tsv|txt|xlsx)$", name, re.I)) and
+            (category.casefold() in {"metadata", "experiment design", "experimental design"} or
+             bool(re.search(r"meta[ _-]?data|sample|design|annotation|mapping|manifest|file[ _-]?list|sdrf",
+                            name, re.I))))
+
+
+def sheets(name, data):
+    if not name.lower().endswith(".xlsx"):
+        yield name, data.decode("utf-8-sig")
+        return
+    import openpyxl
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if sum(entry.file_size for entry in archive.infolist()) > 64_000_000:
+            raise ValueError("Expanded workbook exceeds 64 MB")
+    book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
+    try:
+        for sheet in book:
+            if (sheet.max_row or 0) * (sheet.max_column or 0) > 1_000_000:
+                raise ValueError("Sheet exceeds one million cells")
+            buf = io.StringIO()
+            writer = csv.writer(buf, delimiter="\t")
+            for row in sheet.values:
+                writer.writerow(row)
+            yield f"{name} [{sheet.title}]", buf.getvalue()
+    finally:
+        book.close()
+
+
+def parse(text, source):
+    first = text.lstrip("\ufeff").partition("\n")[0]
+    delim = max(("\t", ",", ";"), key=first.count)
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=delim)
+    headers = [re.sub("[^a-z0-9]", "", h.lower()) for h in next(reader, [])]
+    aliases = {
+        "file": "rawfile rawfilename datafile datafilename filename file msfile mzmlfile",
+        "condition": "condition experimentalcondition treatment samplegroup group phenotype genotype disease",
+        "species": "species organism scientificname",
+        "sample": "sample samplename sampleid sourcename",
+        "experiment": "experiment experimentid experimentname",
+        "channel": "channel label reporterchannel",
+    }
+    columns = {field: next((headers.index(h) for h in options.split() if h in headers), None)
+               for field, options in aliases.items()}
+    if columns["file"] is None or all(columns[f] is None for f in ("condition", "species", "experiment")):
+        raise ValueError("No explicit filename and assignment columns")
+    for cells in reader:
+        row = {}
+        for field, i in columns.items():
+            value = cells[i].strip() if i is not None and i < len(cells) else ""
+            row[field] = "" if value.lower() in {"na", "n/a", "unknown", "not available", "not applicable", "-"} else value
+        if row["file"]:
+            yield {**row, "evidence": f"{source} row {reader.line_num}"}

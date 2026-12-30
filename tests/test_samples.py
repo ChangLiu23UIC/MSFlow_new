@@ -51,3 +51,57 @@ def test_explicit_sdrf_experiment_overrides_filename():
     result = plan({"dataset": {"sample_manifest": mapping}})
     assert result["summary"]["control"]["experiment"] == "study A"
     assert not result["issues"]
+
+
+def test_paper_specific_labels_and_unrelated_assay():
+    from msflow.samples import ground_conditions
+    from msflow.sample_plan import plan
+    source = manifest(["mouse_DMSO_1.raw", "mouse_KO1.raw"], [])
+    result = ground_conditions(source, {"a": "DMSO", "b": "knockout"},
+                               "LC-MS measured DMSO samples. Microscopy used knockout cells.")
+    a, b = result["rows"]
+    assert a["condition"] == "DMSO" and "LC-MS" in a["paper_evidence"]
+    assert "paper_evidence" not in b
+    assert any("Confirm filename" in i for i in plan({"dataset": {"sample_manifest": result}})["issues"])
+    assert not source["rows"][0]["condition"]
+
+
+def test_metadata_fills_sdrf_and_survives_paper_matching():
+    from msflow.samples import ground_conditions
+    sdrf = HEADER + "a\tA.raw\tHomo sapiens\tnot available\t\n"
+    meta = "Raw File,Species,Condition\nA,Mus musculus,Drug X\n"
+    m = manifest(["A.raw"], [("metadata.csv", meta), ("study.sdrf.tsv", sdrf)])
+    row = ground_conditions(m, {}, "")["rows"][0]
+    assert row["species"] == "Homo sapiens" and row["species_source"] == "SDRF"
+    assert row["condition"] == "Drug X" and row["condition_source"] == "PRIDE metadata"
+    assert "metadata.csv row 2" in row["evidence"]
+    assert any("Mus musculus" in flag for flag in row["review"])
+
+
+def test_metadata_discovery_and_ambiguous_stem(monkeypatch):
+    import io
+    entries = [{"fileName": "info.txt", "fileCategory": {"value": "METADATA"}},
+               {"fileName": "A.raw"}, {"fileName": "A.mzML"}, {"fileName": "B.raw"}]
+    text = b"Filename\tGroup\nA\tcase\nB\tvehicle\n"
+    monkeypatch.setattr("msflow.samples.runpy.run_path", lambda path: {
+        "file_list": lambda acc: entries, "https_address": lambda e: "fixture",
+        "fetch": lambda url, timeout: io.BytesIO(text)})
+    result = lookup("PXD000001", [])
+    a, duplicate, b = result["rows"]
+    assert not a["condition"] and not duplicate["condition"] and result["warnings"]
+    assert b["condition"] == "vehicle" and b["evidence"] == "info.txt row 3"
+
+
+def test_metadata_workbook():
+    import io
+    import pytest
+    from msflow.repository_metadata import sheets
+    book = pytest.importorskip("openpyxl").Workbook()
+    book.active.append(["Raw filename", "Treatment", "Organism"])
+    book.active.append(["B.raw", "vehicle", "Mus musculus"])
+    buf = io.BytesIO()
+    book.save(buf)
+    result = manifest(["B.raw"], sheets("sample_sheet.xlsx", buf.getvalue()))
+    row = result["rows"][0]
+    assert row["condition"] == "vehicle" and row["species"] == "Mus musculus"
+    assert "Sheet" in row["evidence"]

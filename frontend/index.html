@@ -419,7 +419,8 @@ function render(state) {
           <p><strong>${esc(r.file)}</strong> ${esc([r.sample,r.channel].filter(Boolean).join(' · '))}<br>
           Species · ${esc(r.species || 'Unknown')} ${chips([r.species_source])}<br>
           Condition · ${esc(r.condition || 'Unknown')} ${chips([r.condition_source])}<br>
-          <small>${esc(r.evidence)}</small></p>
+          <small>${esc(r.evidence)}</small>
+          ${r.paper_evidence ? `<br><small>Paper · ${esc(r.paper_evidence)}</small>` : ''}</p>
           ${r.review.length ? `<p class="flag">${esc(r.review.join(' · '))}</p>` : ''}`).join('')}</div>
         </details></section>`;
     }

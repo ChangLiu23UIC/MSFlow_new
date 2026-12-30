@@ -5,7 +5,7 @@ import re
 import runpy
 from collections import defaultdict
 
-from . import config
+from . import config, repository_metadata
 
 SPECIES = {
     "Homo sapiens": "human hsapiens",
@@ -21,6 +21,48 @@ CONDITIONS = {"control": "ctrl ctl control controls", "treated": "treated treatm
 
 def basename(name):
     return name.strip().replace(chr(92), "/").split("/")[-1]
+
+
+_MS = re.compile(r"mass spectrom\w*|\b(?:LC[-– ]?)?MS/MS\b|\bproteom\w*|\bMaxQuant\b|\bLC[-– ]MS\b", re.I)
+
+
+def ground_conditions(mapping, conditions, body):
+    """Require both an extracted design label and local MS text for filename guesses."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", body) if _MS.search(s)]
+    supported = {}
+    for label in (conditions or {}).values():
+        if not isinstance(label, str) or len(label.strip()) < 2:
+            continue
+        pattern = re.compile(r"(?<!\w)" + re.escape(label.strip()) + r"(?!\w)", re.I)
+        for sentence in sentences:
+            match = pattern.search(sentence)
+            if match:
+                supported[label] = sentence[max(0, match.start()-120):match.end()+120]
+                break
+    rows = []
+    for original in mapping["rows"]:
+        row = {**original, "review": list(original.get("review", []))}
+        rows.append(row)
+        if row.get("confirmed") or row.get("condition_source") in ("SDRF", "PRIDE metadata"):
+            continue
+        hits = []
+        for label in supported:
+            aliases = next((words for name, words in CONDITIONS.items()
+                            if label.lower() in [name, *words.split()]), "")
+            tokens = [label.strip().lower(), *aliases.split()]
+            stem = key(row["file"]).rsplit(".", 1)[0]
+            if any(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?:\d+)?(?![a-z0-9])", stem)
+                   for t in tokens if re.search("[a-z]", t)):
+                hits.append(label)
+        if len(hits) == 1 and " / " not in row.get("condition", ""):
+            row.update(condition=hits[0], condition_source="filename",
+                       paper_evidence=supported[hits[0]])
+            row["review"] = [r for r in row["review"] if r != "Missing condition"]
+            if "Review condition" not in row["review"]:
+                row["review"].append("Review condition")
+        else:
+            row["review"].append("Check condition against the paper's MS experiment")
+    return {**mapping, "rows": rows}
 
 
 def key(name):
@@ -60,31 +102,68 @@ def parse_sdrf(text, source):
 
 def manifest(files, tables, organisms=()):
     index = defaultdict(list)
+    metadata = defaultdict(list)
+    files = list(dict.fromkeys(files))
+    stems = defaultdict(list)
+    for name in files:
+        stems[key(name).rsplit(".", 1)[0]].append(key(name))
     warnings = []
     for source, text in tables:
         try:
-            for row in parse_sdrf(text, source):
-                index[key(row["file"])].append(row)
+            if "comment[data file]" in text.partition("\n")[0].lower():
+                for row in parse_sdrf(text, source):
+                    index[key(row["file"])].append(row)
+            else:
+                for row in repository_metadata.parse(text, source):
+                    name = key(row["file"])
+                    if len(stems.get(name, [])) == 1:
+                        name = stems[name][0]
+                    metadata[name].append(row)
         except (csv.Error, ValueError) as error:
             warnings.append(f"{source}: {error}")
     species = dict(SPECIES)
     for organism in organisms:
         species.setdefault(organism, "")
     rows = []
-    files = list(dict.fromkeys(files))
     keys = {key(f) for f in files}
+    if metadata.keys() - keys:
+        warnings.append(f"{len(metadata.keys() - keys)} metadata filenames did not uniquely match PRIDE files.")
     if files and index.keys() - keys:
         warnings.append(f"{len(index.keys() - keys)} SDRF file names did not match the repository listing.")
     for name in files:
         matches = index.get(key(name), [])
+        extra = metadata.get(key(name), [])
+        if not matches and extra:
+            matches = [{"channel": channel} for channel in dict.fromkeys(r["channel"] for r in extra)]
         for match in matches or [{}]:
             row = {**match, "file": name}
             flags = []
+            evidence = [match["evidence"]] if match.get("evidence") else []
+            for other in extra:
+                if other["channel"] and other["channel"] != match.get("channel"):
+                    if not any(m.get("channel") == other["channel"] for m in matches):
+                        flags.append(f"Check unmatched channel in {other['evidence']}")
+                    continue
+                if len(matches) > 1 and not other["channel"]:
+                    flags.append(f"Check ambiguous sample in {other['evidence']}")
+                    continue
+                evidence.append(other["evidence"])
+                for field in ("species", "condition", "experiment", "sample"):
+                    value = other[field]
+                    if not value:
+                        continue
+                    if not row.get(field):
+                        row[field] = value
+                        row[field + "_source"] = "PRIDE metadata"
+                    elif field != "sample" and row[field].split("=", 1)[-1].casefold() != value.casefold():
+                        flags.append(f"Check {field} against {other['evidence']} ({value})")
+            if evidence:
+                row["evidence"] = "; ".join(evidence)
             for field, vocab in (("species", species), ("condition", CONDITIONS)):
                 hints = guesses(name, vocab)
-                actual = match.get(field)
+                actual = row.get(field)
                 if actual:
-                    row[field + "_source"] = "SDRF"
+                    row.setdefault(field + "_source", "SDRF")
                     values = [x.split("=", 1)[-1].lower() for x in actual.split(", ")]
                     known = set(values)
                     for val in values:
@@ -96,7 +175,7 @@ def manifest(files, tables, organisms=()):
                     row[field] = " / ".join(hints)
                     flags.append(f"Review {field}" if hints else f"Missing {field}")
             if len(matches) > 1:
-                flags.append("Multiple SDRF rows for this file")
+                flags.append("Multiple sample rows for this file")
             row["review"] = flags
             rows.append(row)
     return {"rows": rows, "warnings": warnings}
@@ -109,14 +188,14 @@ def lookup(accession, organisms):
     files, tables, warnings = [], [], []
     for entry in entries:
         name = entry.get("fileName", "")
-        if re.search(r"sdrf.*\.(txt|tsv)$", name, re.I):
+        if repository_metadata.candidate(name, (entry.get("fileCategory") or {}).get("value") or ""):
             try:
                 with api["fetch"](api["https_address"](entry), timeout=15) as response:
                     data = response.read(16_000_001)
                 if len(data) > 16_000_000:
-                    raise ValueError("SDRF exceeds 16 MB")
-                tables.append((name, data.decode("utf-8-sig")))
-            except (OSError, ValueError) as error:
+                    raise ValueError("Metadata file exceeds 16 MB")
+                tables.extend(repository_metadata.sheets(name, data))
+            except Exception as error:
                 warnings.append(f"{name}: {error}")
         elif (entry.get("fileCategory") or {}).get("value", "").lower() == "raw" or re.search(
                 r"\.(raw|mzml|mzxml|wiff2?|d|baf|tdf)(\.(zip|gz))?$", name, re.I):

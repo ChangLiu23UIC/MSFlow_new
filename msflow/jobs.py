@@ -178,7 +178,7 @@ class Runner:
             job.update(status="failed")
             return
         if self.lookup_samples:
-            job.step("search", "running", "Checking PRIDE filenames and SDRF sample annotations")
+            job.step("search", "running", "Checking PRIDE filenames, SDRF and sample metadata")
             try:
                 mapping = self.lookup_samples(accession, summary["species"])
             except Exception as error:
@@ -190,6 +190,11 @@ class Runner:
         job.update(search=summary)
         reading = self._analyses(job)
         if reading:
+            if summary.get("sample_manifest"):
+                grounded = samples.ground_conditions(summary["sample_manifest"], reading.get("conditions"),
+                                                     analyses._body(job.markdown))
+                record = {**record, "sample_manifest": grounded}
+                job.update(search={**summary, "sample_manifest": grounded})
             job.write_spec(accession, record, reading)
         self._build(job)
 

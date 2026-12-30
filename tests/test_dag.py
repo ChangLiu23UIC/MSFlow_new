@@ -305,9 +305,11 @@ def test_only_the_skills_a_spec_calls_for_are_described_in_full():
 
 
 def test_build_groups_from_filenames_without_model_group_dict():
-    from msflow.samples import manifest
+    from msflow.samples import manifest, ground_conditions
     names = ["mouse_trt1.raw", "mouse_ctrl1.raw", "mouse_ctrl2.raw", "mouse_trt2.raw"]
-    spec = {"dataset": {"sample_manifest": manifest(names, [])},
+    mapping = ground_conditions(manifest(names, []), {"a": "control", "b": "treated"},
+                                "LC-MS compared control and treated samples.")
+    spec = {"dataset": {"sample_manifest": mapping},
             "analyses": [{"type": "differential_abundance"}],
             "design": {"conditions": {"c1": "knockdown"}, "comparisons": []}}
     assert "knockdown" not in dag.spec_for_model(spec)
