@@ -25,13 +25,14 @@ def sheets(name, data):
             raise ValueError("Expanded workbook exceeds 64 MB")
     book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
     try:
-        cells = 0    # counted as read, over the whole workbook: a sheet's declared size is not to be trusted
+        cells = text = 0    # counted as read, over the whole workbook: a sheet's declared size is not to be trusted
         for sheet in book:
             buf = io.StringIO()
             writer = csv.writer(buf, delimiter="\t")
             for row in sheet.iter_rows(max_col=MAX_COLUMNS, values_only=True):
                 cells += max(len(row), 1)
-                if cells > MAX_CELLS or buf.tell() > MAX_TEXT:
+                text += sum(len(v) if isinstance(v, str) else 32 for v in row if v is not None)
+                if cells > MAX_CELLS or text > MAX_TEXT:     # before the row is kept
                     raise ValueError("Workbook exceeds one million cells or 16 MB of text")
                 writer.writerow(row)
             yield f"{name} [{sheet.title}]", buf.getvalue()

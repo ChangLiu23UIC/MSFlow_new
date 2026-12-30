@@ -115,6 +115,8 @@ def manifest(files, tables, organisms=()):
         try:
             if "comment[data file]" in text.partition("\n")[0].lower():
                 for row in parse_sdrf(text, source):
+                    if len(index[key(row["file"])]) >= MAX_ROWS_PER_FILE:
+                        raise ValueError(f"More than {MAX_ROWS_PER_FILE} rows for one file")
                     index[key(row["file"])].append(row)
             else:
                 for row in repository_metadata.parse(text, source):
