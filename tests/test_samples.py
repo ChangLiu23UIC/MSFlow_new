@@ -105,3 +105,23 @@ def test_metadata_workbook():
     row = result["rows"][0]
     assert row["condition"] == "vehicle" and row["species"] == "Mus musculus"
     assert "Sheet" in row["evidence"]
+
+
+def test_metadata_limits_are_counted_as_read():
+    import io, openpyxl, pytest
+    from msflow import repository_metadata, samples
+    book = openpyxl.Workbook()
+    for i in range(30):
+        book.active.append([f"f{i}.raw", "control"])
+    data = io.BytesIO(); book.save(data)
+    assert len(list(repository_metadata.sheets("design.xlsx", data.getvalue()))[0][1].splitlines()) == 30
+    old = repository_metadata.MAX_CELLS
+    repository_metadata.MAX_CELLS = 20
+    try:
+        with pytest.raises(ValueError):
+            list(repository_metadata.sheets("design.xlsx", data.getvalue()))
+    finally:
+        repository_metadata.MAX_CELLS = old
+    table = "file\tcondition\tchannel\n" + "".join(f"a.raw\tx\tc{i}\n" for i in range(samples.MAX_ROWS_PER_FILE + 1))
+    result = manifest(["a.raw"], [("design.tsv", table)])
+    assert any("rows for one file" in w for w in result["warnings"])

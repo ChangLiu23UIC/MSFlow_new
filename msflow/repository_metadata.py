@@ -12,6 +12,9 @@ def candidate(name, category):
                             name, re.I))))
 
 
+MAX_CELLS, MAX_COLUMNS, MAX_TEXT = 1_000_000, 500, 16_000_000
+
+
 def sheets(name, data):
     if not name.lower().endswith(".xlsx"):
         yield name, data.decode("utf-8-sig")
@@ -22,12 +25,14 @@ def sheets(name, data):
             raise ValueError("Expanded workbook exceeds 64 MB")
     book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
     try:
+        cells = 0    # counted as read, over the whole workbook: a sheet's declared size is not to be trusted
         for sheet in book:
-            if (sheet.max_row or 0) * (sheet.max_column or 0) > 1_000_000:
-                raise ValueError("Sheet exceeds one million cells")
             buf = io.StringIO()
             writer = csv.writer(buf, delimiter="\t")
-            for row in sheet.values:
+            for row in sheet.iter_rows(max_col=MAX_COLUMNS, values_only=True):
+                cells += max(len(row), 1)
+                if cells > MAX_CELLS or buf.tell() > MAX_TEXT:
+                    raise ValueError("Workbook exceeds one million cells or 16 MB of text")
                 writer.writerow(row)
             yield f"{name} [{sheet.title}]", buf.getvalue()
     finally:

@@ -100,6 +100,9 @@ def parse_sdrf(text, source):
                    "condition": ", ".join(f"{k}={v}" for k, v in factors.items())}
 
 
+MAX_ROWS_PER_FILE = 500    # rows of metadata tables naming one file: the work below is rows x channels
+
+
 def manifest(files, tables, organisms=()):
     index = defaultdict(list)
     metadata = defaultdict(list)
@@ -118,6 +121,8 @@ def manifest(files, tables, organisms=()):
                     name = key(row["file"])
                     if len(stems.get(name, [])) == 1:
                         name = stems[name][0]
+                    if len(metadata[name]) >= MAX_ROWS_PER_FILE:
+                        raise ValueError(f"More than {MAX_ROWS_PER_FILE} rows for one file")
                     metadata[name].append(row)
         except (csv.Error, ValueError) as error:
             warnings.append(f"{source}: {error}")
@@ -135,13 +140,14 @@ def manifest(files, tables, organisms=()):
         extra = metadata.get(key(name), [])
         if not matches and extra:
             matches = [{"channel": channel} for channel in dict.fromkeys(r["channel"] for r in extra)]
+        channels = {m.get("channel") for m in matches}
         for match in matches or [{}]:
             row = {**match, "file": name}
             flags = []
             evidence = [match["evidence"]] if match.get("evidence") else []
             for other in extra:
                 if other["channel"] and other["channel"] != match.get("channel"):
-                    if not any(m.get("channel") == other["channel"] for m in matches):
+                    if other["channel"] not in channels:
                         flags.append(f"Check unmatched channel in {other['evidence']}")
                     continue
                 if len(matches) > 1 and not other["channel"]:
