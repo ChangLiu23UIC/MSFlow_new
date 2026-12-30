@@ -84,11 +84,12 @@ def parse_sdrf(text, source):
     reader.fieldnames = headers
     for row in reader:
         def value(k):
-            v = (row.get(k) or "").strip()
+            v = (row.get(k) or "").strip()[:repository_metadata.MAX_VALUE]    # a cell is a name or a label, not a text
             return "" if v.lower() in {"not available", "not applicable", "not provided", "unknown", "n/a", "na"} else v
 
-        factors = {k[13:-1]: value(k) for k in headers if k.startswith("factor value[")
+        factors = {k[13:-1][:60]: value(k) for k in headers[:repository_metadata.MAX_COLUMNS] if k.startswith("factor value[")
                    and k not in ("factor value[organism]", "factor value[species]") and value(k)}
+        factors = dict(list(factors.items())[:20])
         for attr in ("condition", "treatment", "disease", "phenotype", "genotype", "group"):
             if value(f"characteristics[{attr}]"):
                 factors.setdefault(attr, value(f"characteristics[{attr}]"))
@@ -154,7 +155,8 @@ def manifest(files, tables, organisms=()):
             flags = []
             evidence = [match["evidence"]] if match.get("evidence") else []
             for other in extra:
-                if len(flags) > MAX_FLAGS * 4:     # enough to say the row needs review
+                if len(flags) > MAX_FLAGS or len(evidence) > MAX_FLAGS:     # enough to say the row needs review
+                    flags.append("More metadata rows for this file were not compared")
                     break
                 if other["channel"] and other["channel"] != match.get("channel"):
                     if other["channel"] not in channels:

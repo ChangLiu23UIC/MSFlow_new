@@ -13,6 +13,7 @@ def candidate(name, category):
 
 
 MAX_CELLS, MAX_COLUMNS, MAX_TEXT = 1_000_000, 500, 16_000_000
+MAX_VALUE = 300    # characters kept of one cell: a file name or a label
 
 
 def sheets(name, data):
@@ -60,7 +61,7 @@ def parse(text, source):
     for cells in reader:
         row = {}
         for field, i in columns.items():
-            value = cells[i].strip() if i is not None and i < len(cells) else ""
+            value = cells[i].strip()[:MAX_VALUE] if i is not None and i < len(cells) else ""
             row[field] = "" if value.lower() in {"na", "n/a", "unknown", "not available", "not applicable", "-"} else value
         if row["file"]:
             yield {**row, "evidence": f"{source} row {reader.line_num}"}

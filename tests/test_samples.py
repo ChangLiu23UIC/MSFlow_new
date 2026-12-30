@@ -126,6 +126,8 @@ def test_metadata_limits_are_counted_as_read():
     result = manifest(["a.raw"], [("design.tsv", table)])
     assert any("rows for one file" in w for w in result["warnings"])
 
+    long = manifest(["a.raw"], [("design.tsv", "file\tcondition\na.raw\t" + "x" * 5000 + "\n")])
+    assert len(long["rows"][0]["condition"]) == repository_metadata.MAX_VALUE
     many = "file\tcondition\tchannel\n" + "".join(f"a.raw\tx\tc{i}\n" for i in range(400))
     noisy = manifest(["a.raw"], [("design.tsv", many)])
     assert len(noisy["rows"]) == 400 and all(len(r["review"]) <= samples.MAX_FLAGS + 1 for r in noisy["rows"])
