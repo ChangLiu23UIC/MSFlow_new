@@ -162,6 +162,17 @@ def _earlier(folder: Path):
         return None
 
 
+def _left_later(run_dir: Path, path: Path) -> bool:
+    """Whether a file in a finished step's folder was written after that step finished. A program
+    that reads the folder may leave files of its own there (FragPipe writes `_uncalibrated` files
+    beside the spectra); they are not what the step made, and must not make its readers run again."""
+    try:
+        step = run_dir / path.relative_to(run_dir).parts[0]
+        return path.stat().st_mtime_ns > (step / DONE).stat().st_mtime_ns
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def _output_name(node_id: str, skill: Skill, name: str, value, main: bool) -> str:
     """A file name for an output parameter: the model's own if it gave one with an ending."""
     given = Path(str(value or "")).name
@@ -339,7 +350,8 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
         text = subprocess.list2cmdline(cmd)
         # A step that finished earlier with this command and these input files is not run again:
         # a run started again after a failure (a download that dropped, say) carries on from there.
-        stamp = {"command": text, "inputs": sorted([rel(p), p.stat().st_size, p.stat().st_mtime_ns] for _, p in fed if p.is_file())}
+        stamp = {"command": text, "inputs": sorted([rel(p), p.stat().st_size, p.stat().st_mtime_ns]
+                                                   for _, p in fed if p.is_file() and not _left_later(run_dir, p))}
         there = _files(folder)
         if there and _earlier(folder) == stamp:
             log = (folder / LOG).read_text(encoding="utf-8", errors="replace") if (folder / LOG).is_file() else ""

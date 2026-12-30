@@ -280,6 +280,11 @@ def test_a_second_run_does_not_repeat_the_steps_that_finished(lib, tmp_path):
     assert again["steps"]["bad"]["detail"].startswith("The script failed")       # a failed step is tried again
     assert again["steps"]["twice"]["files"] == ["02_twice/twice_doubled.csv"]    # the marker is not passed on as a result
 
+    (tmp_path / "run" / "01_table" / "table_uncalibrated.bin").write_text("left by a program that read the folder")
+    left = go(lib, tmp_path, nodes("3"), edges)                                  # a file left later is not a changed input
+    assert left["steps"]["twice"]["detail"].startswith("Not run again")
+    (tmp_path / "run" / "01_table" / "table_uncalibrated.bin").unlink()
+
     changed = go(lib, tmp_path, nodes("5"), edges)                               # a new setting runs the step, and what reads it
     assert changed["steps"]["table"]["detail"].startswith("Wrote") and changed["steps"]["twice"]["detail"].startswith("Wrote")
     assert len((tmp_path / "run" / "02_twice" / "twice_doubled.csv").read_text().split()) == 12
