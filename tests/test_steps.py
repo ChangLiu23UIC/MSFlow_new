@@ -195,7 +195,15 @@ def test_spec_holds_what_steps_1_to_3_know():
     assert s["dataset"]["accession"] == "PXD043814"
     assert s["design"]["quantification"] == {"strategy": "SILAC", "plex": 2, "channels": None}
     assert s["database"]["proteomes"] == [{"organism": "Homo sapiens", "taxid": 9606, "source": "UniProt",
-                                           "proteome": "UP000005640", "reviewed_only": False}]
+                                           "proteome": "UP000005640", "reviewed_only": True}]
+    assert s["sources"]["database.reviewed_only"] == "default"
+    # only the reviewed proteins, unless the paper names the unreviewed ones
+    for text in ("searched against the Swissprot/Trembl FASTA", "reviewed and unreviewed UniProt entries"):
+        named = spec.build("A Paper Title", "p.pdf", FRONT, "PXD043814", RECORD, description=text)
+        assert named["database"]["proteomes"][0]["reviewed_only"] is False, text
+        assert named["sources"]["database.reviewed_only"] == "paper"
+    plain = spec.build("A Paper Title", "p.pdf", FRONT, "PXD043814", RECORD, description="searched against UniProt human")
+    assert plain["database"]["proteomes"][0]["reviewed_only"] is True
     assert s["search"]["enzyme"] == "Trypsin/P"
     assert s["search"]["precursor_tolerance"] == {"value": 7, "unit": "ppm"}
     assert s["search"]["variable_modifications"] == [

@@ -115,6 +115,8 @@ _NAMED = [
 # Dimethyl labelling is a way to quantify, not a modification to look for.
 _DIMETHYL_LABEL = re.compile(r"dimethyl\s*-?\s*label|reductive\s+(di)?methyl|isotope\s+dimethyl", re.I)
 
+_UNREVIEWED = re.compile(r"\btrembl\b|\bunreviewed\b", re.I)
+
 _PYRO = re.compile(r"\bpyro-?\s?glu", re.I)
 _PYRO_FROM_Q = re.compile(r"gln\s*-?>|glutamine|(?-i:\bQ\b)", re.I)
 _PYRO_FROM_E = re.compile(r"glu\s*-?>\s*pyro|(?<!pyro)(?<!pyro-)glutamic acid|(?-i:\bE\b)", re.I)
@@ -315,8 +317,12 @@ def _why(path: str) -> str:
 
 
 def build(title: str | None, filename: str, front_text: str,
-          accession: str | None, record: dict | None, reading: dict | None = None) -> dict:
+          accession: str | None, record: dict | None, reading: dict | None = None,
+          description: str = "") -> dict:
     """The spec as far as steps 1-4 can fill it.
+
+    `description` is the paper's full text: the database is the reviewed proteins only
+    unless it (or the protocol sentence Paper_model quotes) names TrEMBL or unreviewed entries.
 
     `front_text` is the start of the paper (for its DOI); `record` is the Paper_model
     record for `accession`, or None when that step did not succeed; `reading` is what
@@ -357,16 +363,19 @@ def build(title: str | None, filename: str, front_text: str,
                                   "other_source": _SOURCE.get(other, other)})
 
     species = params.get("species") or {}
+    # Reviewed (Swiss-Prot) entries only, unless the paper or the dataset's protocol names the unreviewed ones.
+    unreviewed = _UNREVIEWED.search(f"{description}\n{species.get('evidence') or ''}")
     proteomes = [
         {"organism": f.get("species"), "taxid": f.get("taxid"), "source": "UniProt",
-         "proteome": f.get("proteome"), "reviewed_only": f.get("reviewed_only")}
+         "proteome": f.get("proteome"), "reviewed_only": not unreviewed}
         for f in species.get("fasta") or []
     ]
     names = (species.get("effective_value") or {}).get("names") or []
     if not proteomes and names:
-        proteomes = [{"organism": n} for n in names]
+        proteomes = [{"organism": n, "reviewed_only": not unreviewed} for n in names]
     if proteomes:
         spec["database"]["proteomes"] = proteomes
+        sources["database.reviewed_only"] = "paper" if unreviewed else "default"
         source = (species.get("source") or {}).get("names")
         if source:
             sources["database.proteomes"] = _SOURCE.get(source, source)

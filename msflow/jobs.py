@@ -40,7 +40,8 @@ class Job:
 
     def write_spec(self, accession: str | None, record: dict | None, reading: dict | None = None) -> None:
         """The paper spec as far as the steps got, kept on the job and saved to disk."""
-        built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record, reading)
+        built = spec.build(self.title, self._state["filename"], self.markdown[:4000], accession, record, reading,
+                           description=self.markdown)
         mapping = (record or {}).get("sample_manifest")
         if mapping:
             built["dataset"]["sample_manifest"] = mapping
