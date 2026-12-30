@@ -106,6 +106,23 @@ After search settings load, open **File assignments** to inspect PRIDE filenames
      samples. Human and mouse proteins share too many peptides for one database to tell
      them apart. What is needed is to know each file's species and search it against that
      one alone; that is not built.
+   - Checked on 2026-12-29 on a third whole paper from its PDF (Science Advances 2023, PXD038364,
+     4 label-free DDA raw files of pull-downs, human, 5.5 GB), drawn at random from `100-papers/`.
+     Reading, download, database, conversion and search ran; the run stopped at
+     `filter-valid-values`, which was given no sample groups, so no analysis step ran. The search
+     needed two hand edits: reviewed proteins only and no Phospho (S/T/Y). As read (all 264,000
+     human UniProt entries, GlyGly and the SDRF's Phospho) the index was over 70 GB and the search
+     ran out of memory at 16 GB and at 10 GB. The paper says "Swissprot/Trembl", but the authors'
+     MaxQuant table holds reviewed entries only, searched with GlyGly and oxidation. Result: 2,636
+     proteins. Against the authors' table for the two Q Exactive files: 72% and 58% of their
+     protein groups found (144 and 38 groups); of their three GlyGly sites on α-synuclein (K45,
+     K58, K60) only K60 was found. Ubiquitin K63- and K11-linked peptides were seen with wild-type
+     ubiquitin and not with the ΔGG control, K48 nine times higher, in line with Fig. 2a.
+     What went wrong: the search script did not know the SDRF's name `GG` (fixed); the model put
+     the blots' ANOVA and Tukey test onto the mass spectrometry data, and seven of its nine
+     conditions and all four comparisons are not in that data; the graph lives only in the app's
+     memory and was lost when the app was stopped. The database is now the reviewed proteins
+     only unless the paper names TrEMBL or unreviewed entries (`spec.build`).
    - Not yet run: iTRAQ, TMT sets above 6-plex.
 
 Known gaps: nothing says which raw file is which sample, so a differential test cannot
