@@ -350,7 +350,9 @@ function detail(wf) {
   box.innerHTML = `<h3>${esc(n.title)}</h3><p class="what">${esc(n.description || 'No description.')}</p>${runPart(n.id)}${steps()[n.id] ? '<h4>The step as drawn</h4>' : ''}<div class="rows">
     <span class="k">Skill</span><span>${esc(n.skill)}${n.runnable === false ? ` <span class="src weak">not runnable yet</span>` : ''}</span>
     ${n.runnable === false && n.why_not_runnable ? `<span class="note">${esc(n.why_not_runnable)}</span>` : ''}
-    ${n.sample_block ? `<span class="k">Blocked</span><span class="flag">${esc(n.sample_block)}</span>` : ''}
+    ${((job?.run?.preflight || wf.preflight)?.[n.id]?.errors || (n.sample_block ? [n.sample_block] : [])).map(x => `<span class="k">Blocked</span><span class="flag">${esc(x)}</span>`).join('')}
+    ${(wf.preflight?.[n.id]?.pending || []).map(x => `<span class="k">At runtime</span><span>${esc(x)}</span>`).join('')}
+    ${wf.preflight?.[n.id]?.scale ? `<span class="k">Output scale</span><span>${esc(wf.preflight[n.id].scale)}${wf.preflight[n.id].normalized === true ? ' · normalized' : ''}</span>` : ''}
     ${n.covers ? `<span class="k">Reproduces</span><span>${esc(n.covers)}</span>` : ''}
     ${feeds.length ? `<span class="k">Reads from</span><span>${esc(feeds.join(', '))}</span>` : ''}
     ${params.map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join('')}
@@ -368,6 +370,13 @@ function notice(state) {
   else if (b) { cls = ' bad'; html = `<strong>The workflow is not finished.</strong> What is drawn is as far as the model got (${b.calls} tool calls, ${b.rejected} rejected).${gap}<ul>${b.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; }
   else if (state.status === 'failed') html = 'The workflow was not built because an earlier step failed. Fix that step, or edit the spec and press Rebuild workflow.';
   const run = state.run;
+  const checks = Object.entries(state.workflow?.preflight || {});
+  if (!run && checks.length) {
+    const failures = checks.filter(([, c]) => c.errors.length);
+    if (failures.length) cls = ' bad';
+    html += `<p><strong>Preflight checked ${checks.length} steps.</strong> ${failures.length} with issues. File contents are checked when available.</p>`;
+    if (failures.length) html += '<ul>' + failures.map(([id, c]) => `<li>${esc(id)} · ${esc(c.errors.join('. '))}</li>`).join('') + '</ul>';
+  }
   if (run && step.state !== 'running') {
     const all = Object.values(run.steps), n = k => all.filter(s => s.state === k).length, at = run.order.find(id => run.steps[id].state === 'running');
     const tally = [[n('done') + n('supplied'), 'finished'], [n('failed'), 'failed'], [n('cannot_run'), 'cannot run yet'], [n('blocked') + n('stopped'), 'not reached']]

@@ -110,6 +110,7 @@ paper ran them: the statistical test, then each kind of plot or follow-up analys
 panel. Leave out the database search itself, sample preparation, LC-MS settings, and \
 experiments that are not mass spectrometry (western blots, cell assays).
   - evidence: up to 25 words copied from the excerpts that show this analysis was done.
+    For enrichment quote how genes were selected or ranked, including the cutoff if given.
   - needs: what it reads. ["processing"] for an analysis of the protein table; the id \
 of an earlier entry when it reads that entry's result (a volcano plot needs the \
 differential test).

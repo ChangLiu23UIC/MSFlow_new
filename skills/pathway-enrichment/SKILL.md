@@ -1,11 +1,9 @@
 ---
 name: pathway-enrichment
 description: >
-  Identify enriched biological pathways / gene sets from differential expression
-  results using Enrichr libraries (via gseapy). Use after deg-analysis or
-  statistical-testing to interpret significant proteins/genes in terms of KEGG
-  pathways, GO terms, and similar collections, with optional dot-plot and
-  heatmap visualizations.
+  Over-representation analysis via Enrichr for significant genes, genes passing
+  a paper-defined symmetric linear fold threshold, or an explicit author list.
+  Use gsea for ranked data. Enrichr receives selected gene symbols.
 inputs:
   - "deg_results.csv"
   - "*.csv"
@@ -15,6 +13,17 @@ outputs:
   - "pathway_enrichment_results.csv"
   - "*.png"
 parameters:
+  - name: selection
+    type: enum
+    values: ["significance", "fold_change", "author_list"]
+    default: "significance"
+    description: Gene selection rule supported by the paper
+  - name: fold_threshold
+    type: number
+    description: Minimum linear fold ratio above one, applied symmetrically
+  - name: input_author
+    type: string
+    description: Supplied author_genes.csv with Gene symbols or Protein identifiers
   - name: deg_results
     type: string
     description: DEG results table with gene identifiers and statistics

@@ -344,3 +344,23 @@ def test_pxd038364_distinct_experiments_and_no_pooled_test():
     sample_plan.bind([node], spec, _skills())
     assert "Insufficient" in node["sample_block"]
     assert len(json.loads(node["parameters"]["group_dict"])) == 2
+
+
+def test_normalization_does_not_require_a_contrast():
+    from msflow import sample_plan, samples
+    spec = {"dataset": {"sample_manifest": samples.manifest(["A.raw", "B.raw"], [])}}
+    norm = {"id": "norm", "skill": "normalize-matrix", "parameters": {"method": "median"}}
+    test = {"id": "test", "skill": "statistical-testing", "parameters": {}}
+    sample_plan.bind([norm, test], spec, _skills())
+    assert norm["parameters"]["sample_columns"] == "A,B"
+    assert "sample_block" not in norm and test["sample_block"]
+
+
+def test_fold_change_only_uses_control():
+    from msflow import sample_plan
+    rows = [{"file": label + ".raw", "condition": label, "condition_source": "SDRF"}
+            for label in ("treated", "control")]
+    spec = {"dataset": {"sample_manifest": {"rows": rows}}, "analyses": [{"fold_change_only": True}]}
+    fold = {"id": "fold", "skill": "group-fold-change", "parameters": {}}
+    sample_plan.bind([fold], spec, _skills())
+    assert fold["parameters"]["reference_group"] == "control"

@@ -345,6 +345,8 @@ def main():
     if k == 2 and args.fc_threshold > 0:
         significant &= np.abs(log2fc) >= args.fc_threshold
     results["significant"] = significant
+    if k == 2:
+        results["direction"] = np.select([log2fc > 0, log2fc < 0], ["Up", "Down"], default="")
     if posthoc != "none":
         results["posthoc_used"] = used_posthoc
         for n, label in enumerate(labels):

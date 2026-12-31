@@ -25,7 +25,7 @@ from typing import Callable
 import requests
 import yaml
 
-from . import config, sample_plan
+from . import config, sample_plan, preflight
 from .execute import is_input, is_output
 from .skills import Skill, describe, load
 
@@ -250,6 +250,8 @@ class Builder:
                   for k, v in parameters.items() if k in known}
         for p in found.parameters:
             wired = is_input(p.name) or is_output(p.name)     # file paths are set when the workflow runs
+            if self.has_file_groups and skill == "deg-analysis" and p.name in ("group1_samples", "group2_samples"):
+                continue
             if self.has_file_groups and p.name == "group_dict" and skill != "tmt-irs-normalization":
                 continue
             if p.required and not wired and not values.get(p.name, "").strip() and p.default is None:
@@ -616,12 +618,15 @@ def build(spec: dict, skills: dict[str, Skill], ask: Callable = ask_model,
 
     adjusted = tidy(builder.workflow(), spec, skills)
     apply_search_settings(builder.workflow(), spec)
+    workflow = builder.workflow()
+    adjusted.extend(preflight.repair(workflow, skills, spec))
+    workflow["preflight"] = preflight.check(workflow, skills)
     if on_change and adjusted:
-        on_change(builder.workflow())
+        on_change(workflow)
     problems = builder.problems()
     if not builder.finished:
         problems = [stopped or f"not finished after {MAX_TURNS} replies"] + problems
-    return {"ok": builder.finished, "workflow": builder.workflow(), "summary": summary,
+    return {"ok": builder.finished, "workflow": workflow, "summary": summary,
             "problems": problems, "calls": calls, "rejected": builder.rejected, "adjusted": adjusted}
 
 

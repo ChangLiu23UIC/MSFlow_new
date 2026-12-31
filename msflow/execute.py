@@ -30,6 +30,7 @@ from typing import Callable
 import yaml
 
 from .skills import Skill
+from . import matrix_input
 
 _INPUT_NAMES = {"inputs", "deg_results", "expression_data", "mzml_input", "fasta_db", "fasta", "library",
                 "dda_results", "set1", "set2", "set3", "peptides_file", "query_file", "spectrum"}
@@ -80,7 +81,7 @@ def is_output(name: str) -> bool:
 
 
 def is_input(name: str) -> bool:
-    return name in _INPUT_NAMES or name.startswith("input")
+    return name in _INPUT_NAMES or (name.startswith("input") and name != "input_scale")
 
 
 @dataclass
@@ -189,9 +190,13 @@ def _pick(name: str, value, skill: Skill, others: list[str], fed: list[tuple[Ski
     words = {w for w in name.lower().split("_") if w not in _GENERIC}
     rival = {w for o in others for w in o.lower().split("_") if w not in _GENERIC} - words
     wanted = Path(str(value or "")).name.lower()
+    from .preflight import patterns, compatible
+    accepted = patterns(skill, name)
     scored = []
     for source, path in fed:
-        fits = _matches(path.name, skill.inputs)
+        if source and skill.name != "pathway-enrichment" and not compatible(source, skill, name):
+            continue
+        fits = _matches(path.name, accepted)
         if fits is None and path.suffix.lower().lstrip(".") not in words:
             continue
         text = (path.name + " " + (source.name if source else "")).lower()
@@ -216,12 +221,38 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
             python: str) -> tuple[list[str] | None, list[str], str]:
     """The command for one step. Returns (command, notes on what was wired where, problem)."""
     given = dict(node.get("parameters") or {})
+    sidecars = {}
+    if skill.name == "pathway-enrichment":
+        given.pop("input_author", None)
+        if given.get("selection") == "author_list":
+            sidecars["input_author"] = "author_genes.csv"
+    if skill.name == "gsea":
+        given.pop("input_gmt", None)
+        if not given.get("enrichr_library"):
+            sidecars["input_gmt"] = "gene_sets.gmt"
+    given.update(sidecars)
     declared = [p.name for p in skill.parameters]
     outputs = [n for n in declared if is_output(n)]
     inputs = [n for n in declared if is_input(n)]
     names = list(dict.fromkeys(
         [n for n in declared if n in given or skill.parameter(n).required or n in outputs[:1] or n in inputs[:1]]))
     plain, files, notes, used = [], [], [], set()   # the file options go last, so nothing can override them
+    selected = {}
+    matrix_port = "expression_data" if "expression_data" in inputs else "input"
+    if (matrix_port in inputs and skill.name != "tmt-irs-normalization"
+            and any(given.get(k) for k in ("sample_columns", "group_dict", "group1_samples", "group2_samples"))):
+        candidates = _pick(matrix_port, given.get(matrix_port), skill,
+                           [n for n in inputs if n != matrix_port], fed)
+        tables = [p for p in candidates if p.suffix.lower() in {".csv", ".tsv", ".txt", ".xlsx", ".xls"}]
+        if tables:
+            try:
+                chosen, updates = matrix_input.select(tables, given)
+            except (ValueError, TypeError) as error:
+                return None, notes, str(error)
+            selected[matrix_port] = chosen
+            given.update(updates)
+            used.add(chosen)
+            notes.append(f"Checked sample columns in {chosen.name}")
     for name in names:
         flag, value = script.flag(name), given.get(name)
         if not flag:
@@ -232,7 +263,30 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
         if is_output(name):
             value = folder if name.endswith("_dir") else folder / _output_name(node["id"], skill, name, value, name == outputs[0])
         elif is_input(name):
+            if name in sidecars:
+                sidecar = folder.parent / "inputs" / sidecars[name]
+                if not sidecar.is_file():
+                    return None, notes, f"Missing inputs/{sidecar.name}"
+                files.append(f"{flag}={sidecar}")
+                notes.append(f"{name} = inputs/{sidecar.name}")
+                continue
             best = _pick(name, value, skill, [n for n in inputs if n != name], fed)
+            if skill.name in ("gsea", "pathway-enrichment"):
+                best = [p for p in best if p.name not in sidecars.values()]
+            if skill.name == "pathway-enrichment" and name == "deg_results" and best:
+                required = {"significance": {"Gene", "significant", "direction"},
+                            "fold_change": {"Gene", "fold_change"},
+                            "author_list": {"Gene"}}[given.get("selection", "significance")]
+                compatible = []
+                for candidate in best:
+                    try:
+                        if required.issubset(matrix_input.header(candidate)):
+                            compatible.append(candidate)
+                    except (OSError, ValueError):
+                        continue
+                if not compatible:
+                    return None, notes, "Pathway enrichment needs " + ", ".join(sorted(required))
+                best = compatible
             if not best:
                 if skill.parameter(name).required or name == inputs[0]:
                     return None, notes, (f"No file to give to '{name}'. It reads {', '.join(skill.inputs) or 'a file'}, "
@@ -247,7 +301,11 @@ def command(node: dict, skill: Skill, script: Script, folder: Path, fed: list[tu
                 notes.append(f"{name} = {', '.join('/'.join(v.parts[-2:]) for v in value)}")
                 args += [flag, *map(str, value)]
                 continue
-            first = next((p for p in best if p not in used), best[0])   # two inputs never share a file if they can help it
+            first = selected.get(name) or next((p for p in best if p not in used), None)
+            if first is None:
+                if skill.parameter(name).required:
+                    return None, notes, f"Need a distinct file for {name}"
+                continue
             used.add(first)
             same_place = [p for p in best if p.parent == first.parent and p.suffix.lower() == first.suffix.lower()]
             value = first.parent if name.endswith("_dir") or (name in _MANY and len(same_place) > 1) else first
@@ -291,10 +349,13 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
     run_dir = Path(run_dir).resolve()   # each step runs inside its own folder, so the paths it is given must not be relative
     supplied = run_dir / "inputs"
     supplied.mkdir(parents=True, exist_ok=True)
+    from .preflight import check, unused_expensive_steps
+    checks = check(workflow, skills, _files(supplied))
+    skipped = unused_expensive_steps(workflow, checks)
     nodes = {n["id"]: n for n in workflow["nodes"]}
     ids = order(workflow)
     folders = {i: run_dir / f"{n + 1:02d}_{re.sub(r'[^A-Za-z0-9_.-]+', '_', i)}" for n, i in enumerate(ids)}
-    state = {"status": "running", "folder": str(run_dir), "inputs": str(supplied), "order": ids,
+    state = {"status": "running", "folder": str(run_dir), "inputs": str(supplied), "order": ids, "preflight": checks,
              "steps": {i: {"state": "waiting", "detail": "", "folder": str(folders[i]), "command": "",
                            "wiring": [], "files": [], "log": "", "seconds": None} for i in ids}}
     programs = {name: p["path"] for name, p in tools.get("programs", {}).items() if p.get("path")}
@@ -319,12 +380,16 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
         if stop.is_set():
             tell(step_id, state="stopped", detail="The run was stopped before this step.")
             continue
+        if step_id in skipped:
+            tell(step_id, state="blocked", detail="All downstream endpoints require preflight fixes.")
+            continue
+        if checks[step_id]["errors"]:
+            status = "blocked" if parents or node.get("sample_block") else "failed"
+            tell(step_id, state=status, detail=". ".join(checks[step_id]["errors"]))
+            continue
         unfinished = [p for p in parents if state["steps"][p]["state"] not in ("done", "supplied")]
         if unfinished:
             tell(step_id, state="blocked", detail=f"Not run, because {', '.join(unfinished)} did not finish.")
-            continue
-        if node.get("sample_block"):
-            tell(step_id, state="blocked", detail=node["sample_block"])
             continue
         folder.mkdir(parents=True, exist_ok=True)
         script = script_for(Path(skills_dir) / skill.name) if skill and skill.runnable else None
@@ -345,9 +410,11 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
         cmd, notes, problem = command(node, skill, script, folder, fed, programs.get("python") or "python")
         if not cmd:
             hint = f" Put the file in {supplied} and run again." if not parents else ""
-            tell(step_id, state="failed", wiring=notes, detail=problem + hint)
+            tell(step_id, state="blocked" if parents else "failed", wiring=notes, detail=problem + hint)
             continue
         text = subprocess.list2cmdline(cmd)
+        if parents and skill.name in ("pathway-enrichment", "gsea"):
+            fed.extend((None, p) for p in _files(supplied) if p.name in {"author_genes.csv", "gene_sets.gmt"})
         # A step that finished earlier with this command and these input files is not run again:
         # a run started again after a failure (a download that dropped, say) carries on from there.
         stamp = {"command": text, "inputs": sorted([rel(p), p.stat().st_size, p.stat().st_mtime_ns]

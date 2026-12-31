@@ -57,6 +57,7 @@ def test_student_and_one_sided_welch_match_scipy(matrix, tmp_path):
     for name in ("p_adjusted", "adj_p_value", "padj"):       # the old name, the common name, the name the volcano plot reads
         assert np.allclose(got.loc[rows, name], adjusted)
     assert list(got.loc[rows, "significant"]) == list((adjusted < 0.05) & (np.abs(got.loc[rows, "log2FC"]) >= 1))
+    assert (got.loc[rows, "direction"] == np.where(got.loc[rows, "log2FC"] > 0, "Up", "Down")).all()
 
     # B is the control now, so the fold change is A - B and "greater" asks whether A is higher
     got = run(tmp_path, {"A": A, "B": B}, "--test", "welch", "--alternative", "greater", "--control_group", "B", "--correction_method", "none")

@@ -38,6 +38,7 @@ def run_pathway_enrichment(
     organism="human",
     padj_cutoff=0.05,
     comparison_col="comparison",
+    selection="significance",
 ):
     """
     Runs Over-Representation Analysis (ORA) on significantly up/downregulated genes.
@@ -62,21 +63,21 @@ def run_pathway_enrichment(
     comparisons = deg_df[comparison_col].unique()
 
     for comp in comparisons:
-        for direction in ["Up", "Down"]:
+        for direction in (["List"] if selection == "author_list" else ["Up", "Down"]):
             # 1. Extract significant genes for this comparison/direction
             mask = (
                 (deg_df[comparison_col] == comp)
-                & (deg_df["significant"])
-                & (deg_df["direction"] == direction)
+                & (deg_df["selected"] if "selected" in deg_df else deg_df["significant"])
+                & (deg_df["selection_direction"] == direction if "selection_direction" in deg_df else deg_df["direction"] == direction)
             )
 
             # Get the list of gene symbols, dropping any missing values
-            gene_list = deg_df.loc[mask, "Gene"].dropna().astype(str).tolist()
+            gene_list = deg_df.loc[mask, "Gene"].dropna().astype(str).drop_duplicates().tolist()
 
             # Enrichr requires at least a few genes to run meaningful statistics
             if len(gene_list) < 3:
                 n = len(gene_list)
-                print(f"Skipping {comp} ({direction}): Only {n} significant genes.")
+                print(f"Skipping {comp} ({direction}): Only {n} selected genes.")
                 continue
 
             n = len(gene_list)
@@ -97,11 +98,13 @@ def run_pathway_enrichment(
                 sig_res = res_df[res_df["Adjusted P-value"] < padj_cutoff].copy()
 
                 if not sig_res.empty:
+                    sig_res = sig_res.copy()
+                    sig_res["selection"] = selection
                     sig_res["comparison"] = comp
                     sig_res["direction"] = direction
                     all_enrichment_results.append(sig_res)
             except Exception as e:
-                print(f"Enrichr failed for {comp} ({direction}): {e}")
+                raise RuntimeError(f"Enrichr failed for {comp} ({direction}): {e}") from e
 
     # 4. Combine everything into one master dataframe
     if all_enrichment_results:
@@ -134,7 +137,7 @@ def create_enrichment_plot(
     # Select top pathways for each comparison/direction
     top_pathways = []
     for comp in enrichment_df["comparison"].unique():
-        for direction in ["Up", "Down"]:
+        for direction in ["Up", "Down", "List"]:
             comp_dir_df = enrichment_df[
                 (enrichment_df["comparison"] == comp)
                 & (enrichment_df["direction"] == direction)
@@ -297,6 +300,35 @@ def load_deg_results(file_path):
     return df
 
 
+def select_genes(table, mode, threshold=None, author=None):
+    table = table.copy()
+    if "Gene" not in table:
+        raise ValueError("Missing Gene column")
+    if mode == "significance":
+        table["selected"] = table["significant"].eq(True)
+        table["selection_direction"] = table["direction"]
+    elif mode == "fold_change":
+        if threshold is None or not np.isfinite(threshold) or threshold <= 1:
+            raise ValueError("A linear fold threshold above 1 is required")
+        ratios = pd.to_numeric(table["fold_change"], errors="coerce")
+        table["selected"] = np.isfinite(ratios) & (ratios >= 0) & ((ratios >= threshold) | (ratios <= 1 / threshold))
+        table["selection_direction"] = np.where(ratios >= threshold, "Up", "Down")
+    elif mode == "author_list":
+        if author is None:
+            raise ValueError("Supply author_genes.csv")
+        key = "Gene" if "Gene" in author else "Protein"
+        ids = set(author[key].dropna().astype(str).str.strip()) - {""}
+        available = table[key].astype("string").str.strip()
+        missing = ids - set(available[table["Gene"].notna()].dropna())
+        if missing or not ids:
+            raise ValueError(f"Author list empty or {len(missing)} IDs lack a gene mapping")
+        table["selected"] = available.isin(ids)
+        table["selection_direction"] = "List"
+    else:
+        raise ValueError("Unsupported selection method")
+    return table
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Pathway enrichment analysis for proteomics data"
@@ -345,6 +377,9 @@ def main():
         help="Number of top pathways to show in plots",
     )
 
+    parser.add_argument("--selection", choices=["significance", "fold_change", "author_list"], default="significance")
+    parser.add_argument("--fold_threshold", type=float)
+    parser.add_argument("--input_author")
     args = parser.parse_args()
 
     try:
@@ -357,18 +392,18 @@ def main():
         print(f"Loaded {len(deg_df)} DEG results")
 
         # Check required columns
-        required_cols = ["Gene", "significant", "direction"]
+        required_cols = ["Gene"] + {"significance": ["significant", "direction"],
+                                    "fold_change": ["fold_change"], "author_list": []}[args.selection]
         missing_cols = [col for col in required_cols if col not in deg_df.columns]
         if missing_cols:
             print(f"Error: Missing required columns: {missing_cols}")
             print(f"Available columns: {list(deg_df.columns)}")
             sys.exit(1)
 
-        # Count significant genes
-        sig_genes = deg_df[deg_df["significant"]]
-        print(f"Found {len(sig_genes)} significant genes")
-        print(f"  Up-regulated: {len(sig_genes[sig_genes['direction'] == 'Up'])}")
-        print(f"  Down-regulated: {len(sig_genes[sig_genes['direction'] == 'Down'])}")
+        # Keep list membership distinct from results of a statistical test.
+        author = pd.read_csv(args.input_author) if args.input_author else None
+        deg_df = select_genes(deg_df, args.selection, args.fold_threshold, author)
+        print(f"Selected {deg_df['selected'].sum()} rows by {args.selection}")
 
         # Parse gene sets
         if "," in args.gene_sets:
@@ -388,6 +423,7 @@ def main():
             organism=args.organism,
             padj_cutoff=args.padj_cutoff,
             comparison_col=args.comparison_col,
+            selection=args.selection,
         )
 
         # Save results
@@ -440,6 +476,8 @@ def main():
 
         else:
             print("\nNo significantly enriched pathways found.")
+            pd.DataFrame(columns=["Term", "Adjusted P-value", "comparison", "direction", "selection"]).to_csv(
+                os.path.join(args.output_dir, "pathway_enrichment_results.csv"), index=False)
 
         print("\nPathway enrichment analysis completed!")
         print(f"All results saved to: {args.output_dir}")

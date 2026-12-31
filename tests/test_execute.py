@@ -322,3 +322,63 @@ def test_assignment_block_prevents_execution(lib, tmp_path):
     final = go(lib, tmp_path, [first, node("twice", "double")], [("table", "twice")])
     assert final["steps"]["table"]["state"] == final["steps"]["twice"]["state"] == "blocked"
     assert final["steps"]["table"]["detail"] == "Conflicting assignments"
+
+
+def test_preflight_prunes_download_before_launch_and_runs_valid_branch(lib, tmp_path):
+    skill(lib, "download-pride-files", [], ["*.raw"], ["output"],
+          "raise AssertionError('This script must never launch')")
+    snapshots = []
+    final = go(lib, tmp_path, [node("get", "download-pride-files"), node("bad", "double"),
+                               node("good", "make-table")], [("get", "bad")],
+               on_change=lambda state: snapshots.append(state["preflight"]["bad"]["errors"]))
+    assert snapshots[0] and "No upstream output" in snapshots[0][0]
+    assert final["steps"]["get"]["state"] == "blocked"
+    assert not final["steps"]["get"]["command"]
+    assert final["steps"]["good"]["state"] == "done"
+
+
+def test_matrix_to_normalization_to_fold_change(tmp_path):
+    import json
+    root = config.skills_dir()
+    supplied = tmp_path / "inputs"
+    supplied.mkdir()
+    (supplied / "report.csv").write_text("sample,median\nA,10\n")
+    (supplied / "matrix.csv").write_text("Protein,Gene,n_peptides,A,B\np1,g1,5,10,20\np2,g2,2,30,40\n")
+    nodes = [node("norm", "normalize-matrix", input="report.csv", method="median", sample_columns="a.raw,b"),
+             node("fold", "group-fold-change", group_dict=json.dumps({"control": ["a"], "treated": ["b"]}),
+                  reference_group="control"),
+             node("bad", "group-fold-change", group_dict=json.dumps({"a": ["a"], "b": ["missing"]}))]
+    wf = {"nodes": nodes, "edges": [{"source": "norm", "target": t} for t in ("bad", "fold")]}
+    result = execute.run(wf, skills.load(root), root, tmp_path, TOOLS)
+    norm, fold, bad = [result["steps"][i] for i in ("norm", "fold", "bad")]
+    assert norm["state"] == "done", norm
+    assert "matrix.csv" in norm["command"] and "2 samples" in norm["log"]
+    assert fold["state"] == "done", fold
+    assert "_normalized.csv" in fold["command"]
+    assert "missing" in bad["detail"] and not bad["command"]
+
+
+def test_matrix_rejects_ambiguous_samples(tmp_path):
+    from msflow.matrix_input import select
+    table = tmp_path / "data.tsv"
+    table.write_text("Protein\tA\tA.raw\n")
+    with pytest.raises(ValueError, match="ambiguous"):
+        select([table], {"sample_columns": "A"})
+
+
+def test_enrichment_rejects_means_without_significance(tmp_path):
+    root = config.skills_dir()
+    lib = skills.load(root)
+    folder = tmp_path / "enrichment"
+    folder.mkdir()
+    means = tmp_path / "group_fold_change.csv"
+    means.write_text("Gene,log2FC\nG,1\n")
+    n = node("ora", "pathway-enrichment", deg_results=means.name)
+    skill_info = lib[n["skill"]]
+    script = execute.script_for(root / skill_info.name)
+    cmd, _, reason = execute.command(n, skill_info, script, folder, [(None, means)], sys.executable)
+    assert not cmd and "significant" in reason
+    good = tmp_path / "test.csv"
+    good.write_text("Gene,significant,direction\nG,True,Up\n")
+    cmd, _, _ = execute.command(n, skill_info, script, folder, [(None, means), (None, good)], sys.executable)
+    assert str(good) in " ".join(cmd)

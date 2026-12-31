@@ -12,6 +12,35 @@ Workflow generation uses `dataset.sample_manifest.rows` to supply matrix columns
 
 The Spec editor accepts `experiment` on each row to override inferred MSQ identifiers, `include: false` to exclude a row from downstream groups, and `confirmed: true` after resolving a filename conflict. Rebuild after editing. Download and database search still use the full dataset. Mixed experiments or species, unresolved conditions, duplicate columns and unsupported channels block affected steps. File counts alone cannot establish independent biological replication or pairing.
 
+### Workflow preflight
+
+**Sample repair.** A label such as `c2` is resolved through `design.conditions` and matched to one manifest group. For an unambiguous two-group comparison, group 1 is the denominator and group 2 the numerator when the lists are missing. Review file membership before execution. For unpublished mappings, fill in the file-level conditions only from verified evidence and rebuild. Replicate files alone do not prove biological replication.
+
+**Enrichment.** For a `pathway_enrichment` analysis the builder looks for a supported selection rule in the quoted paper passage. A generic GO mention requires review. In the Spec, set `selection` on that analysis to match the original method.
+
+| Selection | Required evidence and inputs |
+|---|---|
+| `significance` | A differential table with Gene, significant and direction |
+| `fold_change` | A linear fold_change column, Gene and an explicit symmetric `fold_threshold` above 1. A threshold of 2 selects ratios ≥2 and ≤0.5 |
+| `author_list` | `inputs/author_genes.csv` with Gene or Protein identifiers that map to genes in the upstream table |
+| `gsea` | Ranked data and `inputs/gene_sets.gmt` or an Enrichr library. Check `rank_by` against the paper. The prerank default is log2FC |
+
+The first three modes use Enrichr and send selected gene symbols to the service when executed. Verify organism, gene sets and selection rules before running. Local GMT-based GSEA runs offline.
+
+**Abundance scale.** Select a step to see its expected output scale. MSFlow tracks known raw LFQ, normalized log2 isobaric matrices, log transforms, normalization and fold changes through supported processing steps. Missing scale options are filled from the parent. Contradictions and repeated normalization or log transforms require review. Unknown scales, including external tables without provenance, require manual verification.
+
+After the graph is built, the workflow notice lists incompatible steps. Select a node for details. The runner recomputes the report before starting scripts, including checks for external files in the run's inputs folder. The graph and run JSON expose the results under `preflight`, keyed by node ID. A successful graph build can still have blocked steps.
+
+Every installed skill contributes its declared input patterns, outputs and parameter requirements. Preflight checks dependencies, required values, enums, numeric types, sample group JSON and file compatibility. It distinguishes selected roles including spectra, FASTA, expression matrices and differential results. Steps without runnable scripts need supplied outputs. Declared patterns cannot prove that a future file contains the right data.
+
+Graph generation can restore a missing PRIDE accession from the spec, connect a heatmap to the unique matrix upstream of its test and insert raw-to-mzML conversion for an explicitly raw-only DIA feed. A conversion does not make a placeholder analysis executable. The runner skips downloads, conversion and searches when every downstream endpoint is blocked by preflight. Other branches can still run. Fix problems in the Spec and rebuild before retrying.
+
+### How tables pass between steps
+
+For matrix inputs with explicit sample columns or JSON groups, MSFlow checks the headers of candidate tables supplied by upstream nodes. It keeps the original column spelling, matches case and common spectrum filename extensions, and rejects missing or ambiguous samples. See the step's wiring notes for the selected file. Group-independent normalization can proceed with known columns while condition labels are unresolved. Species, experiment and channel conflicts still need review.
+
+For a fold-change-only analysis with two groups and one identified control, MSFlow uses that control as the denominator when no comparison is supplied. Two-group statistical tests also write direction from the signed log2 fold change. The pathway enrichment skill requires Gene, significant and direction. A ratio alone cannot supply those significance calls. An incompatible input blocks the affected branch and its dependents while independent steps continue. The overall run still reports incomplete work.
+
 ## What works today
 
 1. **Read the PDF** with MinerU (`pipeline` backend) into markdown, cached by content hash.

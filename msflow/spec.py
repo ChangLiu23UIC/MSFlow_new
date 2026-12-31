@@ -17,6 +17,7 @@ import re
 import yaml
 
 from .search_params import _mods
+from . import enrichment
 
 VERSION = "1.0-draft"
 
@@ -391,6 +392,13 @@ def build(title: str | None, filename: str, front_text: str,
             _put(spec, path, reading[key])
             sources[path] = "paper_llm"
 
+    body = " ".join(description.casefold().split())
+    if spec.get("analyses"):
+        spec["analyses"] = [dict(a) for a in spec["analyses"]]
+    for a in spec.get("analyses") or []:
+        quote = str(a.get("evidence") or "")
+        if a.get("type") == "pathway_enrichment" and quote and " ".join(quote.casefold().split()) in body:
+            a.update(enrichment.infer(quote))
     spec["missing"] = [{"field": p, "why": _why(p)} for p in _nulls(spec)]
     spec["conflicts"] = conflicts
     spec["sources"] = sources
