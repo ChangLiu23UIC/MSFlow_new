@@ -146,3 +146,21 @@ def test_metadata_limits_are_counted_as_read():
     assert any("conflicting" in i for i in plan({"dataset": {"sample_manifest": result}})["issues"])
     wide = "comment[data file]\t" + "\t".join(f"factor value[f{i}]" for i in range(600)) + "\na.raw\n"
     assert any("columns" in w for w in manifest(["a.raw"], [("x.sdrf.tsv", wide)])["warnings"])
+
+
+def test_a_file_with_no_known_condition_blocks_grouped_steps_but_not_matrix_steps():
+    from msflow import config, sample_plan, skills
+    row = {"species": "", "species_source": "unknown", "condition": "", "condition_source": "unknown",
+           "review": ["Missing condition", "Check condition against the paper's MS experiment"]}
+    spec = {"dataset": {"sample_manifest": {"rows": [dict(row, file=f"CML-{i}.raw") for i in (1, 2, 3, 4)]}}}
+    summary = {"id": "processing", "skill": "summarize-to-protein", "parameters": {}}
+    test = {"id": "differential", "skill": "statistical-testing", "parameters": {}}
+    sample_plan.bind([summary, test], spec, skills.load(config.skills_dir()))
+    assert "sample_block" not in summary
+    assert summary["parameters"]["sample_columns"] == "CML-1,CML-2,CML-3,CML-4"
+    assert "Resolve conflicting sample metadata" in test["sample_block"]
+
+    conflict = dict(row, review=["Check unmatched channel in sdrf.tsv"])
+    spec["dataset"]["sample_manifest"]["rows"][0] = dict(conflict, file="CML-1.raw")
+    sample_plan.bind([summary], spec, skills.load(config.skills_dir()))
+    assert "sample_block" in summary

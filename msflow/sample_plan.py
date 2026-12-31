@@ -46,7 +46,9 @@ def plan(spec):
         if not row.get("confirmed") and row.get("condition_source") == "filename" and not row.get("paper_evidence"):
             group_issues.append("Confirm filename conditions against the paper's MS experiment")
         elif not row.get("confirmed") and any(flag.startswith("Check ") for flag in row.get("review", [])):
-            issues.append("Resolve conflicting sample metadata or filename evidence")
+            # A doubt about a file's condition leaves its matrix column known: only grouped steps wait.
+            about_groups = all(flag.startswith("Check condition ") for flag in row["review"] if flag.startswith("Check "))
+            (group_issues if about_groups else issues).append("Resolve conflicting sample metadata or filename evidence")
         if not row.get("confirmed") and "filename" in (row.get("condition_source"), row.get("species_source")):
             hints.append("Review filename-inferred assignments")
         if not species:
