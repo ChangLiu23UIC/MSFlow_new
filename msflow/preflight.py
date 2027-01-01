@@ -156,7 +156,11 @@ def check(workflow, skills, supplied=None):
                 if p.required:
                     errors.append(f"Missing required parameter {p.name}")
                 continue
-            if p.values and str(value) not in p.values:
+            # The FragPipe wrapper accepts the paper's enzyme spelling (e.g. Trypsin).
+            enum_value = str(value)
+            if skill.name == "mzml-database-search" and p.name == "enzyme":
+                enum_value = enum_value.lower().replace(" ", "")
+            if p.values and enum_value not in p.values:
                 errors.append(f"Invalid {p.name} (expected {', '.join(p.values)})")
             if p.type in {"integer", "int", "number", "float"}:
                 try:

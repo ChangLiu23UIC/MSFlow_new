@@ -246,10 +246,17 @@ def wait(client, job_id, done):
 
 def test_run_from_the_page_and_fetch_a_file(client):
     job = client.post("/api/papers", files={"file": ("p.pdf", b"%PDF-1.4 fake", "application/pdf")}).json()
-    wait(client, job["id"], lambda s: s["status"] != "running")
-    assert client.post(f"/api/papers/{job['id']}/run").status_code == 200
+    ready = wait(client, job["id"], lambda s: s["status"] != "running")
+    assert ready["run"] is None
+    url = f"/api/papers/{job['id']}/run"
+    options = {"review_id": ready["review_id"], "confirmed": True, "folder": "pilot-01"}
+    for invalid in ({"confirmed": False}, {"review_id": "stale"}, {"folder": "../outside"}, {"folder": "C:/bad"}):
+        assert client.post(url, json={**options, **invalid}).status_code in (400, 409)
+    assert client.get(f"/api/papers/{job['id']}").json()["run"] is None
+    assert client.post(url, json=options).status_code == 200
     state = wait(client, job["id"], lambda s: s["run"] and s["run"]["status"] != "running")
     assert state["run"]["status"] == "done"
+    assert Path(state["run"]["folder"]) == Path(ready["run_root"]) / "pilot-01" / ready["paper_key"]
     assert state["run"]["steps"]["twice"]["files"] == ["02_twice/y.csv"]
     got = client.get(f"/api/papers/{job['id']}/run/file", params={"path": "02_twice/y.csv"})
     assert got.status_code == 200 and got.text.split() == ["n", "1", "1"] * 2
@@ -321,7 +328,10 @@ def test_assignment_block_prevents_execution(lib, tmp_path):
     first["sample_block"] = "Conflicting assignments"
     final = go(lib, tmp_path, [first, node("twice", "double")], [("table", "twice")])
     assert final["steps"]["table"]["state"] == final["steps"]["twice"]["state"] == "blocked"
-    assert final["steps"]["table"]["detail"] == "Conflicting assignments"
+    assert final["steps"]["table"]["detail"] == "Blocked by the check before the run: Conflicting assignments."
+    # the step after it names where the run first stopped, and why
+    assert "The first problem is at “table”" in final["steps"]["twice"]["detail"]
+    assert "Conflicting assignments" in final["steps"]["twice"]["detail"]
 
 
 def test_preflight_prunes_download_before_launch_and_runs_valid_branch(lib, tmp_path):
@@ -334,6 +344,8 @@ def test_preflight_prunes_download_before_launch_and_runs_valid_branch(lib, tmp_
     assert snapshots[0] and "No upstream output" in snapshots[0][0]
     assert final["steps"]["get"]["state"] == "blocked"
     assert not final["steps"]["get"]["command"]
+    # the download that was held back names the step that blocks it and that step's error
+    assert "“bad” cannot run: No upstream output" in final["steps"]["get"]["detail"]
     assert final["steps"]["good"]["state"] == "done"
 
 

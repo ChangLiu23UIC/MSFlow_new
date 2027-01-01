@@ -25,12 +25,15 @@ class Job:
     def __init__(self, filename: str, pdf_path: Path):
         self.id = uuid.uuid4().hex[:12]
         self.pdf_path = pdf_path
+        self.run_root = config.runs_dir()
+        self.run_folder = ""
         self.markdown = ""
         self.title: str | None = None
         self.spec_yaml = ""
         self._lock = threading.Lock()
         self._state = {
             "id": self.id, "filename": filename, "status": "running",
+            "run_root": str(self.run_root), "paper_key": pdf_path.stem, "run_folder": "",
             "steps": [{"key": k, "label": label, "state": "pending", "detail": ""} for k, label in STEPS],
             "paper": None, "dataset": None, "search": None, "spec": None,
             "analyses": None, "workflow": None, "build": None, "run": None,
@@ -76,7 +79,7 @@ class Job:
     def run_dir(self) -> Path:
         """Where this paper's workflow runs. Named by the PDF's content, so files put there
         by hand are still found after a restart."""
-        return config.data_dir() / "runs" / self.pdf_path.stem
+        return self.run_root / self.run_folder / self.pdf_path.stem
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -238,6 +241,7 @@ class Runner:
                                                "calls": 0, "rejected": 0, "adjusted": [], "no_analyses": False})
             return
         workflow = result["workflow"]
+        job.update(review_id=uuid.uuid4().hex)
         job.update(workflow=workflow, build={
             "ok": result["ok"], "summary": result["summary"], "problems": result["problems"],
             "calls": result["calls"], "rejected": result["rejected"], "adjusted": result.get("adjusted") or [],

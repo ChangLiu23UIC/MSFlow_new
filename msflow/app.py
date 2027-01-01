@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import hashlib
+import re
+import threading
 from pathlib import Path
 
 import requests
@@ -22,6 +24,12 @@ class Accession(BaseModel):
     accession: str
 
 
+class RunRequest(BaseModel):
+    review_id: str
+    confirmed: bool = False
+    folder: str = ""
+
+
 class Rebuild(BaseModel):
     spec: str | None = None   # the edited spec (YAML); None builds from the saved one
 
@@ -29,6 +37,7 @@ class Rebuild(BaseModel):
 def create_app(runner: Runner | None = None) -> FastAPI:
     app = FastAPI(title="MSFlow")
     runner = runner or Runner()
+    launch_lock = threading.Lock()
 
     def job_or_404(job_id: str) -> Job:
         job = runner.jobs.get(job_id)
@@ -74,6 +83,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.post("/api/papers/{job_id}/accession")
     def set_accession(job_id: str, body: Accession) -> dict:
         job = job_or_404(job_id)
+        if (job.snapshot()["run"] or {}).get("status") == "running":
+            raise HTTPException(409, "Stop the run before changing datasets.")
         accession = body.accession.strip().upper()
         if not paper.is_accession(accession):
             raise HTTPException(400, "A PXD accession is PXD followed by six digits.")
@@ -101,16 +112,34 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         return job.snapshot()
 
     @app.post("/api/papers/{job_id}/run")
-    def run_workflow(job_id: str) -> dict:
+    def run_workflow(job_id: str, body: RunRequest) -> dict:
         """Run the workflow that is drawn: each step runs its skill's script in its own folder."""
         job = job_or_404(job_id)
+        with launch_lock:
+            return launch(job, body)
+
+    def launch(job: Job, body: RunRequest) -> dict:
         state = job.snapshot()
+        if not body.confirmed or body.review_id != state.get("review_id") or not (state.get("build") or {}).get("ok"):
+            raise HTTPException(409, "Review and confirm the latest completed workflow first.")
         if state["status"] == "running":
             raise HTTPException(409, "The workflow is still being built.")
         if not (state["workflow"] or {}).get("nodes"):
             raise HTTPException(409, "There is no workflow to run yet.")
         if (state["run"] or {}).get("status") == "running":
             raise HTTPException(409, "The workflow is already running.")
+        folder = body.folder.strip()
+        if folder and (not re.fullmatch(r"[\w-][\w .-]{0,79}", folder) or folder.endswith(".")
+                       or re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", folder)):
+            raise HTTPException(400, "Use a single folder name under the configured run directory.")
+        target = job.run_root / folder / job.pdf_path.stem
+        if target.resolve() != target or job.run_root not in target.resolve().parents:
+            raise HTTPException(400, "Choose a folder without links outside the run directory.")
+        if any(other.run_dir() == target and (other.snapshot()["run"] or {}).get("status") == "running"
+               for other in list(runner.jobs.values())):
+            raise HTTPException(409, "A workflow is already using this folder.")
+        job.run_folder = folder
+        job.update(run_folder=folder)
         runner.execute(job)
         return job.snapshot()
 

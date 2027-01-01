@@ -60,6 +60,13 @@ def plan(spec):
     if len(set(map(str.casefold, columns))) != len(columns) or any(
             not c or c.startswith("-") or "," in c for c in columns):
         issues.append("Resolve duplicate, multiplexed or ambiguous matrix columns")
+    unknown = [r["file"] for r in rows if not str(r.get("condition") or "").strip()]
+    help_text = ""
+    if unknown:
+        shown = ", ".join(unknown[:4]) + (", …" if len(unknown) > 4 else "")
+        help_text = (f"No condition is known for {len(unknown)} of {len(rows)} files ({shown}): the repository gives "
+                     "none and the filenames do not tell. To fix, open Spec (YAML), give each file under "
+                     "dataset.sample_manifest.rows a condition and confirmed: true, then press Rebuild workflow")
     if len(strata) > 1:
         issues.append("Select one experiment and species per analysis before pooling files")
     proteomes = (spec.get("database") or {}).get("proteomes") or []
@@ -83,7 +90,7 @@ def plan(spec):
         grouped = {control: grouped[control], **grouped}
         summary[control]["role"] = "control"
     return dict(groups=grouped, summary=summary, columns=columns, control=control,
-                column_issues=list(dict.fromkeys(issues)),
+                column_issues=list(dict.fromkeys(issues)), help=help_text,
                 issues=list(dict.fromkeys(issues + group_issues)), review=list(dict.fromkeys(hints)))
 
 
@@ -180,6 +187,8 @@ def bind(nodes, spec, skills):
                         problems.append("Check fold-change comparisons against file groups")
                         break
         if problems:
+            if mapping.get("help") and (grouped or kind == "deg-analysis"):
+                problems.append(mapping["help"])
             node["sample_block"] = ". ".join(problems)
             notes.append(f"{node['id']} blocked: {node['sample_block']}")
         else:

@@ -142,6 +142,13 @@
 
   @media (max-width: 1100px) { .panes { grid-template-columns: 1fr; } .pane { overflow: visible; } body { height: auto; } .left, .chat { border: 0; border-bottom: 1px solid var(--line); } .centre { min-height: 560px; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  #review {width:min(540px,92vw);border:1px solid var(--line);border-radius:14px;background:var(--sheet);color:var(--ink);padding:24px;line-height:1.5}
+  #review::backdrop {background:#13262d88}
+  #review h2 {margin:0;font:500 26px var(--paper)}
+  #review input[type=text] {width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;margin:6px 0}
+  #review code {display:block;overflow-wrap:anywhere;background:var(--bench);padding:10px}
+  #review ol {max-height:25vh;overflow:auto;padding-left:24px}
+  #review .actions {display:flex;justify-content:flex-end;gap:12px;margin-top:20px}
 </style>
 </head>
 <body>
@@ -152,6 +159,16 @@
   <button class="link" id="reset" hidden>Load another paper</button>
   <button class="run" id="run" disabled title="There is no workflow to run yet">Run workflow</button>
 </header>
+<dialog id="review" aria-labelledby="reviewTitle">
+  <h2 id="reviewTitle">Review workflow</h2>
+  <p id="reviewPaper"></p><div id="methodReview" role="status" style="color:var(--red)"></div><ol id="reviewSteps"></ol>
+  <label>Results subfolder (optional)<input type="text" maxlength="80" id="runFolder" placeholder="e.g. pilot-01"></label>
+  <code id="destination"></code>
+  <p>Downloads, intermediate files and results stay here. Reusing a folder may reuse previous results. Use a new name for a fresh run.</p>
+  <label><input type="checkbox" id="approved"> I reviewed the workflow and destination.</label>
+  <p id="launchError" role="alert" style="color:var(--red)"></p>
+  <div class="actions"><button class="small-btn" id="cancelRun">Cancel</button><button class="run" id="launch" disabled>Start workflow</button></div>
+</dialog>
 
 <main class="panes">
 
@@ -385,6 +402,10 @@ function notice(state) {
     html = run.error ? `<strong>The run could not start.</strong> ${esc(run.error)}`
       : run.status === 'running' ? `<strong>Running the workflow.</strong> ${at ? `Now on “${esc(at)}”. ` : ''}${tally ? tally + ' so far.' : ''}`
       : `<strong>${run.status === 'done' ? 'The run finished.' : run.status === 'stopped' ? 'The run was stopped.' : 'The run did not finish.'}</strong> ${all.length} steps: ${tally}. Click a step to see what it wrote or why it failed.`;
+    const causes = run.order.filter(id => ['failed', 'cannot_run'].includes(run.steps[id].state)
+      || (run.steps[id].state === 'blocked' && ((run.preflight || {})[id]?.errors || []).length));
+    if (run.status !== 'running' && causes.length)
+      html += `<p><strong>Why:</strong></p><ul>${causes.map(id => `<li><strong>${esc(id)}</strong> · ${esc(run.steps[id].detail)}</li>`).join('')}</ul>`;
     html += ` <span title="${esc(run.folder)}">Files are in <code>${esc(run.folder)}</code>; put your own raw files or tables in its <code>inputs</code> folder.</span>`;
   }
   el.className = 'notice' + cls; el.innerHTML = html;
@@ -480,8 +501,8 @@ function render(state) {
   detail(state.workflow);
   notice(state);
   const running = !!state.run && state.run.status === 'running', has = !!(state.workflow && state.workflow.nodes.length);
-  $('run').disabled = !running && (state.status === 'running' || !has);
-  $('run').textContent = running ? 'Stop the run' : state.run ? 'Run again' : 'Run workflow';
+  $('run').disabled = !running && (state.status !== 'done' || !state.build?.ok || !has);
+  $('run').textContent = running ? 'Stop the run' : 'Review & run';
   $('run').title = running ? 'Stops the step that is running and skips the rest' : state.status === 'running' ? 'The workflow is still being built' : has ? 'Runs each step in order. Steps without a working script are skipped.' : 'There is no workflow to run yet';
   $('rebuild').disabled = state.status === 'running' || specText === null || running;
   $('rebuild').title = state.status === 'running' ? 'Still working on this paper' : specText === null ? 'There is no spec yet' : 'Saves the spec as edited and builds the workflow again';
@@ -505,17 +526,54 @@ async function begin(request) {
     $('dropError').textContent = detail || 'That did not work.'; $('dropError').hidden = false; return;
   }
   $('drop').hidden = true; $('reading').hidden = false; $('reset').hidden = false;
-  render(await r.json()); timer = setTimeout(poll, 600);
+  render(await r.json()); history.replaceState(null,'','?job='+job.id); timer = setTimeout(poll, 600);
 }
 
 const upload = file => begin(() => { const f = new FormData(); f.append('file', file); return fetch('/api/papers', { method: 'POST', body: f }); });
 
 $('tabFlow').onclick = () => show('flow');
 $('tabSpec').onclick = () => show('spec');
-$('run').onclick = async () => {
-  const stopping = job.run && job.run.status === 'running';
+function destination() {
+  const sep = job.run_root.includes('\\') ? '\\' : '/';
+  $('destination').textContent = [job.run_root,$('runFolder').value.trim(),job.paper_key].filter(Boolean).join(sep);
+  $('approved').checked = false; $('launch').disabled = true;
+}
+$('runFolder').oninput = destination;
+$('approved').onchange = () => $('launch').disabled = !$('approved').checked;
+$('cancelRun').onclick = () => $('review').close();
+$('run').onclick = () => {
+  if (job.run?.status === 'running') return submitRun(true);
+  if (specText !== null && $('spec').value !== specText) {
+    show('spec'); $('specError').hidden=false; $('specError').textContent='Rebuild the workflow to apply your edits first.'; return;
+  }
+  $('reviewPaper').textContent = [job.dataset?.accession,job.filename].filter(Boolean).join(' · ');
+  const search = job.workflow.nodes.find(n => n.skill === 'mzml-database-search');
+  const paper = $('md').textContent;
+  const cautions = [];
+  if (search && /multiple reaction monitoring|\bMRM\b/i.test(paper))
+    cautions.push('The paper mentions targeted MRM. Verify the acquisition method before using a database search.');
+  if (search && /biotin[- ]maleimide.{0,70}cysteine/i.test(paper) && /Biotin \(K\)/i.test(search.parameters?.variable_mods || ''))
+    cautions.push('The paper mentions biotin-maleimide on cysteine. The search lists biotin on lysine. Check the reagent, mass and residue before running.');
+  $('methodReview').textContent = cautions.join(' ');
+  $('reviewSteps').innerHTML = job.workflow.nodes.map(n => {
+    const c = job.workflow.preflight?.[n.id];
+    return `<li>${esc(n.title || n.skill)}${c?.errors.length ? ' · Blocked — '+esc(c.errors.join(' ')) : ''}</li>`;
+  }).join('');
+  $('launchError').textContent = '';
+  $('runFolder').value = job.run_folder || '';
+  destination(); $('review').showModal();
+};
+$('launch').onclick = () => submitRun(false);
+async function submitRun(stopping) {
+  if (!stopping && !$('approved').checked) return;
+  $('launch').disabled = true;
+  const options = {method:'POST'};
+  if (!stopping) Object.assign(options,{headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    confirmed:true,review_id:job.review_id,folder:$('runFolder').value.trim()})});
   let r, body = {};
-  try { r = await fetch(`/api/papers/${job.id}/run${stopping ? '/stop' : ''}`, { method: 'POST' }); body = await r.json(); } catch { r = null; }
+  try { r = await fetch(`/api/papers/${job.id}/run${stopping ? '/stop' : ''}`, options); body = await r.json(); } catch { r = null; }
+  if (!stopping && !r?.ok) { $('launchError').textContent=body.detail || 'Could not start workflow.'; destination(); return; }
+  $('review').close();
   if (!r || !r.ok) { $('notice').className = 'notice bad'; $('notice').textContent = (r && body.detail) || 'The MSFlow server is not answering.'; return; }
   show('flow'); render(body); clearTimeout(timer); timer = setTimeout(poll, 600);
 };
@@ -539,7 +597,9 @@ $('tabMd').onclick = () => show('md');
 $('choose').onclick = () => $('file').click();
 $('file').onchange = e => e.target.files[0] && upload(e.target.files[0]);
 $('sample').onclick = () => begin(() => fetch('/api/papers/sample', { method: 'POST' }));
-$('reset').onclick = () => { clearTimeout(timer); location.reload(); };
+$('reset').onclick = () => { clearTimeout(timer); location.assign('/'); };
+const resume = new URLSearchParams(location.search).get('job');
+if (resume && /^[a-f0-9]{12}$/.test(resume)) begin(() => fetch('/api/papers/'+resume));
 $('fix').onsubmit = async e => {
   e.preventDefault();
   const r = await fetch(`/api/papers/${job.id}/accession`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accession: $('fixInput').value }) });

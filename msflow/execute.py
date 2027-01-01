@@ -372,6 +372,21 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
     def rel(path: Path) -> str:
         return path.relative_to(run_dir).as_posix()
 
+    def sentences(parts) -> str:
+        return ". ".join(str(p).strip().rstrip(".") for p in parts if str(p).strip()) + "."
+
+    def reach(step_id: str, ahead: bool) -> list[str]:
+        """Every step after (or before) this one, in run order."""
+        a, b = ("source", "target") if ahead else ("target", "source")
+        found, todo = set(), [step_id]
+        while todo:
+            here = todo.pop()
+            for e in workflow["edges"]:
+                if e[a] == here and e[b] in nodes and e[b] not in found:
+                    found.add(e[b])
+                    todo.append(e[b])
+        return [i for i in ids if i in found]
+
     tell()
     for step_id in ids:
         node, folder = nodes[step_id], folders[step_id]
@@ -381,15 +396,22 @@ def run(workflow: dict, skills: dict[str, Skill], skills_dir: Path, run_dir: Pat
             tell(step_id, state="stopped", detail="The run was stopped before this step.")
             continue
         if step_id in skipped:
-            tell(step_id, state="blocked", detail="All downstream endpoints require preflight fixes.")
+            causes = [f"“{i}” cannot run: {sentences(checks[i]['errors'])}"
+                      for i in reach(step_id, ahead=True) if checks[i]["errors"]]
+            tell(step_id, state="blocked", detail="Not run, to save the download and search time: every result this "
+                 "step leads to is blocked before the run starts, so its output would not be used. "
+                 + " ".join(causes) + " Fix that and run again; this step then runs.")
             continue
         if checks[step_id]["errors"]:
             status = "blocked" if parents or node.get("sample_block") else "failed"
-            tell(step_id, state=status, detail=". ".join(checks[step_id]["errors"]))
+            tell(step_id, state=status, detail="Blocked by the check before the run: " + sentences(checks[step_id]["errors"]))
             continue
         unfinished = [p for p in parents if state["steps"][p]["state"] not in ("done", "supplied")]
         if unfinished:
-            tell(step_id, state="blocked", detail=f"Not run, because {', '.join(unfinished)} did not finish.")
+            roots = [i for i in reach(step_id, ahead=False) if state["steps"][i]["state"] in ("failed", "cannot_run")
+                     or (state["steps"][i]["state"] == "blocked" and checks[i]["errors"])]
+            first = f" The first problem is at “{roots[0]}”: {state['steps'][roots[0]]['detail']}" if roots else ""
+            tell(step_id, state="blocked", detail=f"Not run, because {', '.join(unfinished)} did not finish.{first}")
             continue
         folder.mkdir(parents=True, exist_ok=True)
         script = script_for(Path(skills_dir) / skill.name) if skill and skill.runnable else None

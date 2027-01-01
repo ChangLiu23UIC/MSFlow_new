@@ -159,6 +159,8 @@ def test_a_file_with_no_known_condition_blocks_grouped_steps_but_not_matrix_step
     assert "sample_block" not in summary
     assert summary["parameters"]["sample_columns"] == "CML-1,CML-2,CML-3,CML-4"
     assert "Resolve conflicting sample metadata" in test["sample_block"]
+    assert "No condition is known for 4 of 4 files (CML-1.raw" in test["sample_block"]
+    assert "dataset.sample_manifest.rows" in test["sample_block"]
 
     conflict = dict(row, review=["Check unmatched channel in sdrf.tsv"])
     spec["dataset"]["sample_manifest"]["rows"][0] = dict(conflict, file="CML-1.raw")

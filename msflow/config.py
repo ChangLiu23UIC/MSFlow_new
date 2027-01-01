@@ -15,6 +15,10 @@ def data_dir() -> Path:
     return Path(os.getenv("MSFLOW_DATA") or ROOT / "data")
 
 
+def runs_dir() -> Path:
+    return Path(os.getenv("MSFLOW_RUNS_DIR") or data_dir() / "runs").resolve()
+
+
 def skills_dir() -> Path:
     return Path(os.getenv("MSFLOW_SKILLS") or ROOT / "skills")
 

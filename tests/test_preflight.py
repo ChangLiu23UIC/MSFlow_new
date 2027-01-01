@@ -33,6 +33,15 @@ def test_spectra_cannot_fill_database_port(catalog):
     assert preflight.unused_expensive_steps(wf, report) == {a}
 
 
+def test_paper_enzyme_matches_fragpipe_spelling(catalog):
+    wf = graph(["mzml-database-search"], [])
+    params = wf["nodes"][0]["parameters"]
+    params["enzyme"] = "Trypsin"
+    assert not preflight.check(wf, catalog)["mzml-database-search"]["errors"]
+    params["enzyme"] = "invalid"
+    assert "Invalid enzyme" in preflight.check(wf, catalog)["mzml-database-search"]["errors"][0]
+
+
 def test_fold_change_not_significance_and_shared_branch(catalog):
     a,b,c,d = "mzml-database-search","group-fold-change","pathway-enrichment","normalize-matrix"
     wf = graph([a,b,c,d], [(a,b),(b,c),(a,d)])

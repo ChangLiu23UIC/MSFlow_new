@@ -65,14 +65,19 @@ For a fold-change-only analysis with two groups and one identified control, MSFl
    `python -m msflow.dag templates/paper-spec.PXD043814.yaml --runs 10`.
    On the sample spec 8 of 10 builds passed the graph checks (2026-12-09); the parameter
    values it fills in are not yet reliable.
-6. **Run the workflow** (`msflow/execute.py`): press **Run workflow**. Each step runs its
-   skill's script in a folder of its own under `data/runs/<paper>/`, in order. The file
+6. **Review and start manually** (`msflow/execute.py`). Upload builds a graph and looks up
+   repository metadata. Raw downloads and workflow scripts wait for **Review & run**.
+   Inspect the graph and preflight, choose a results subfolder, confirm and press
+   **Start workflow**. Cancel leaves the run unstarted. Rebuild after editing the spec.
+   The browser URL reopens the job while this app process is running.
+   Each step runs in a separate folder under `data/runs/<optional subfolder>/<paper>/`.
+   The paper key is the first 16 characters of the PDF's SHA-256 hash. The file
    paths the model wrote are ignored: outputs go in the step's folder and inputs come
    from the steps that feed it (the step's panel says which file went where). A failed
    step stops only the steps that depend on it. Click a step to see its files, pictures,
    command and log. From the command line: `python -m msflow.execute workflow.json run_folder`.
-   - Files of your own (raw files, a protein table) go in `data/runs/<paper>/inputs/`;
-     a first step reads from there.
+   - Files of your own (raw files, a protein table) go in `inputs/` under the displayed destination.
+     A first step reads from there.
    - A step whose skill has no working script cannot run. Put its output files in its
      folder and run again: the run carries on from there.
    - A folder whose name starts with `_` inside a step's folder holds that step's working
@@ -222,6 +227,7 @@ MSFlow needs `fastapi uvicorn python-multipart requests` and a `mineru` executab
 | `MSFLOW_DAG_API_KEY` | Only for a hosted model | none |
 | `MSFLOW_SKILLS` | Folder of skills | `skills/` |
 | `MSFLOW_DATA` | Uploads, the PDF cache and workflow runs | `data/` |
+| `MSFLOW_RUNS_DIR` | Root for downloaded raw files, intermediate files and results. Set before starting the app, e.g. `$env:MSFLOW_RUNS_DIR = 'D:\MSFlowResults'`. Choose one subfolder in the review dialog. | `<MSFLOW_DATA>/runs/` |
 | `MSFLOW_TOOLS` | The file of program paths | `tools.yaml` |
 
 ## Papers to label by hand
