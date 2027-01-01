@@ -272,6 +272,7 @@ def read_figures(markdown: str, ask: Callable) -> tuple[list[dict], list[str]]:
     than sixty panels of six.
     """
     read_, failed = [], []
+    body = _body(markdown)
     for label, legend in figures(markdown):
         try:
             reply = json.loads(ask([{"role": "system", "content": FIGURE_PROMPT},
@@ -292,10 +293,42 @@ def read_figures(markdown: str, ask: Callable) -> tuple[list[dict], list[str]]:
                 plot = "other"                         # the legend never names that plot
             if plot in ("schematic", "blot_or_microscopy") and data == "mass_spectrometry":
                 data = "none" if plot == "schematic" else "lab_assay"
+            if plot in _ANY_ASSAY_PLOTS and data == "mass_spectrometry" and not _figure_is_mass_spec(label, legend, body):
+                data = "lab_assay"                     # bars of blot or PCR values, not of the proteomics
             kept.append({"panel": re.sub(r"[^a-z0-9,–-]", "", str(p.get("panel") or "").lower())[:8],
                          "shows": (_text(p.get("shows")) or "")[:160], "plot": plot, "data": data})
         read_.append({"figure": label, "panels": kept})
     return read_, failed
+
+
+# Plots that bench assays use as often as proteomics does. A small model told "this is a
+# proteomics paper" calls their panels mass spectrometry, so the paper's text has to agree.
+_ANY_ASSAY_PLOTS = ("bar_plot", "box_plot", "violin_plot", "scatter_plot", "interaction_network")
+
+
+# Words that only a text about mass spectrometry uses ("protein levels" is also how blots are described).
+_MASS_SPEC_ONLY = re.compile(
+    r"mass spectrom|proteom|peptide|\blfq\b|label[- ]free|\btmt\b|itraq|silac|maxquant|perseus|msstats|"
+    r"spectronaut|dia-nn|fragpipe|proteome discoverer|lc[-– ]ms|ms/ms|spectral count|volcano|"
+    r"(identified|quantified|detected|regulated|modulated|differentially \w+) proteins?|"
+    r"proteins (identified|quantified|detected|modulated)|\babundances?\b|interactors?\b|interactome|secretome", re.I)
+
+
+def _figure_is_mass_spec(label: str, legend: str, body: str) -> bool:
+    """Whether the figure's legend, or a sentence that cites the figure (with the one before and
+    after it), writes about the mass spectrometry data."""
+    if _MASS_SPEC_ONLY.search(legend):
+        return True
+    number = re.search(r"\d+", label).group(0)
+    cite = re.compile(rf"\bfig(?:ure|s)?\.?\s*{number}(?!\d)", re.I)
+    for block in re.split(r"\n\s*\n", body):
+        # "Fig. 2a" is not the end of a sentence
+        sentences = re.split(r"(?<=[.!?;])\s+|\n+", re.sub(r"(?i)\b(figs?)\.\s+", r"\1.", block))
+        for at, sentence in enumerate(sentences):
+            if cite.search(sentence) and not _CAPTION.match(sentence) \
+                    and _MASS_SPEC_ONLY.search(" ".join(sentences[max(0, at - 1):at + 2])):
+                return True
+    return False
 
 
 def add_panels(found: dict, figures_read: list[dict]) -> None:
@@ -362,7 +395,7 @@ def _number(value) -> float | int | None:
 # proteomics. A test is kept on the mass spectrometry data unless every paragraph that names it is
 # about other experiments.
 _TEST_NAMES = [re.compile(w, re.I) for w in (
-    r"analysis of variance|anova", r"t[- ]?tests?\b", r"tukey", r"kruskal", r"wilcoxon|mann[- ]whitney", r"welch",
+    r"analysis of variance|anova", r"t[-–‑ ]?tests?\b", r"tukey", r"kruskal", r"wilcoxon|mann[-–‑ ]whitney", r"welch",
     r"dunnett", r"bonferroni", r"benjamini", r"\bholm\b", r"sidak", r"permutation", r"limma", r"msstats",
     r"\brots\b", r"\bsam\b", r"fisher", r"chi-?square", r"friedman")]
 _MASS_SPEC = re.compile(
@@ -385,7 +418,11 @@ def test_is_elsewhere(named: str, paper_text: str) -> bool:
     if not tests:
         return False
     elsewhere = False
-    for block in re.split(r"\n\s*\n", _body(paper_text)):
+    blocks = re.split(r"\n\s*\n", _body(paper_text))
+    for number, block in enumerate(blocks):
+        # a paragraph cut by a page break goes on in the next block
+        if not re.search(r"[.!?]\s*$", block) and number + 1 < len(blocks):
+            block += " " + blocks[number + 1]
         sentences = re.split(r"(?<=[.!?;])\s+|\n+", block)
         for at, sentence in enumerate(sentences):
             if not any(t.search(sentence) for t in tests):

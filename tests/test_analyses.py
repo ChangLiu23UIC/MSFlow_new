@@ -215,3 +215,17 @@ def test_a_test_named_for_blots_is_not_put_on_the_mass_spectrometry_data():
     finally:
         dag.Builder = real
     assert asked[0]["no_test"] is True
+
+
+def test_a_bar_plot_the_model_calls_mass_spectrometry_needs_the_paper_to_say_so():
+    paper = ("# Results\n\nOnly Cys66 was identified as the SNO-site according to the LC-MS/MS analysis (Fig. 2a).\n\n"
+             "HG and oxLDL raised the level of iNOS in the cells (Fig. 6a).\n\n"
+             "Fig. 2 Cys66 carries the modification. a The site found in GNAI2. b Amounts of GNAI2 in each group of cells.\n\n"
+             "Fig. 6 iNOS is responsible for the effect. a HG + oxLDL increases the level of iNOS. n = 5 cell samples.\n\n"
+             "# Methods\n\nStatistical analysis. Unpaired Student’s t-test was used, otherwise Mann–Whitney test was used. "
+             "Differences were considered\n\nstatistically significant. Analyses were performed with GraphPad Prism 8.0.\n")
+    reply = json.dumps({"panels": [{"panel": "a", "shows": "levels", "plot": "bar_plot", "data": "mass_spectrometry"}]})
+    read_, _ = analyses.read_figures(paper, lambda messages, schema=None: reply)
+    assert {f["figure"]: f["panels"][0]["data"] for f in read_} == {"Fig. 2": "mass_spectrometry", "Fig. 6": "lab_assay"}
+    # the dash in "Mann–Whitney" is matched, and a paragraph cut by a page break is read with its next part
+    assert analyses.test_is_elsewhere("Mann–Whitney test", paper)
