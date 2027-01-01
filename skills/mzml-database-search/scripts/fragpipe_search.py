@@ -86,6 +86,7 @@ MASSES = {
     "hydroxylation": 15.9949, "citrullination": 0.98402,
     "succinyl": 100.016044, "succinylation": 100.016044, "malonyl": 86.000394, "malonylation": 86.000394,
     "lactyl": 72.021129, "lactylation": 72.021129, "hexnac": 203.079373, "o-glcnac": 203.079373,
+    "biotin": 226.077598, "biotinylation": 226.077598,
 }
 RESIDUES = {"G": "glycine", "A": "alanine", "S": "serine", "P": "proline", "V": "valine", "T": "threonine",
             "C": "cysteine", "L": "leucine", "I": "isoleucine", "N": "asparagine", "D": "aspartic acid",

@@ -39,6 +39,8 @@ def test_modifications_are_read_by_name_site_and_mass():
     # Unimod and SDRF files call the ubiquitin remnant "GG"
     mods, unknown = search.parse_mods("GG (K), GlyGly (K)")
     assert [m[0] for m in mods] == [114.04293, 114.04293] and not unknown
+    mods, unknown = search.parse_mods("Biotin (K)")
+    assert [m[0] for m in mods] == [226.077598] and not unknown
 
 
 def test_tolerance_units():
